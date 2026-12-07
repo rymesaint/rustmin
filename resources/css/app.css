@@ -1,0 +1,177 @@
+@import 'tailwindcss';
+
+@source '../js';
+
+@source not '../../src';
+@source not '../../storage';
+@source not '../../target';
+
+@theme {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+@layer components {
+    .glass-card {
+        position: relative;
+        border-radius: 1.5rem;
+        border: 1px solid rgb(255 255 255 / 0.1);
+        background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02));
+        box-shadow:
+            0 25px 50px -12px rgb(0 0 0 / 0.45),
+            inset 0 1px 0 0 rgb(255 255 255 / 0.06);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        transition:
+            border-color 200ms ease,
+            background-color 200ms ease;
+    }
+
+    .glass-card:hover {
+        border-color: rgb(255 255 255 / 0.18);
+    }
+
+    .glass-input {
+        width: 100%;
+        border-radius: 0.75rem;
+        border: 1px solid rgb(255 255 255 / 0.1);
+        background-color: rgb(255 255 255 / 0.05);
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+        color: #fff;
+        outline: none;
+        transition:
+            border-color 150ms ease,
+            background-color 150ms ease,
+            box-shadow 150ms ease;
+    }
+
+    .glass-input::placeholder {
+        color: rgb(255 255 255 / 0.25);
+    }
+
+    .glass-input:focus {
+        border-color: rgb(129 140 248 / 0.6);
+        background-color: rgb(255 255 255 / 0.1);
+        box-shadow: 0 0 0 4px rgb(129 140 248 / 0.1);
+    }
+
+    select.glass-input {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 2.5rem;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-opacity='0.45' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 0.75rem center;
+        background-size: 1rem;
+        cursor: pointer;
+    }
+
+    select.glass-input option {
+        color: #111827;
+    }
+
+    .glass-editor {
+        width: 100%;
+        border-radius: 1rem;
+        border: 1px solid rgb(255 255 255 / 0.1);
+        background-color: rgb(0 0 0 / 0.35);
+        box-shadow: inset 0 2px 12px rgb(0 0 0 / 0.35);
+        padding: 1rem 1.125rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.75rem;
+        line-height: 1.7;
+        color: rgb(255 255 255 / 0.85);
+        caret-color: #a5b4fc;
+        outline: none;
+        transition:
+            border-color 150ms ease,
+            box-shadow 150ms ease;
+    }
+
+    .glass-editor::placeholder {
+        color: rgb(255 255 255 / 0.22);
+    }
+
+    .glass-editor:focus {
+        border-color: rgb(129 140 248 / 0.55);
+        box-shadow:
+            inset 0 2px 12px rgb(0 0 0 / 0.35),
+            0 0 0 4px rgb(129 140 248 / 0.1);
+    }
+
+    .glass-editor::-webkit-scrollbar,
+    .glass-scroll::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    .glass-editor::-webkit-scrollbar-thumb,
+    .glass-scroll::-webkit-scrollbar-thumb {
+        border-radius: 9999px;
+        background-color: rgb(255 255 255 / 0.14);
+    }
+
+    .glass-editor::-webkit-scrollbar-track,
+    .glass-scroll::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .glass-check {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 1.125rem;
+        height: 1.125rem;
+        flex-shrink: 0;
+        border-radius: 0.375rem;
+        border: 1px solid rgb(255 255 255 / 0.22);
+        background-color: rgb(255 255 255 / 0.05);
+        cursor: pointer;
+        outline: none;
+        transition:
+            background-color 150ms ease,
+            border-color 150ms ease,
+            box-shadow 150ms ease;
+    }
+
+    .glass-check:hover {
+        border-color: rgb(255 255 255 / 0.4);
+    }
+
+    .glass-check:checked {
+        border-color: transparent;
+        background-color: transparent;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"),
+            linear-gradient(135deg, #6366f1, #8b5cf6 55%, #d946ef);
+        background-repeat: no-repeat;
+        background-position: center;
+        box-shadow: 0 4px 14px rgb(99 102 241 / 0.35);
+    }
+
+    .glass-check:focus-visible {
+        box-shadow: 0 0 0 4px rgb(129 140 248 / 0.18);
+    }
+
+    .glass-check:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+    }
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.toast-item {
+    animation: toast-in 0.25s ease-out;
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=RustMin server panel queue worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rustmin
+Group=rustmin
+WorkingDirectory=/opt/rustmin
+EnvironmentFile=/etc/rustmin/rustmin.env
+ExecStart=/opt/rustmin/rustmin queue:work
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=false
+PrivateMounts=false
+ReadWritePaths=/opt/rustmin/storage /opt/rustmin/backups /opt/rustmin/apt /opt/rustmin/awstats /opt/rustmin/perl /opt/rustmin/ruby /opt/rustmin/nis /opt/rustmin/cups /opt/rustmin/vservers /boot /var/yp /etc /home /run /var/spool/cron /var/spool/postfix /var/lib/bind /var/lib/awstats /var/lib/logrotate /var/lib/dpkg /var/lib/apt /var/cache/apt /var/log
+
+[Install]
+WantedBy=multi-user.target

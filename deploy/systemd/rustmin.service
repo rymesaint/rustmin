@@ -1,0 +1,32 @@
+[Unit]
+Description=RustMin server panel
+Documentation=https://server.rumahmode.co.id
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rustmin
+Group=rustmin
+WorkingDirectory=/opt/rustmin
+EnvironmentFile=/etc/rustmin/rustmin.env
+ExecStart=/opt/rustmin/rustmin
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening. The panel itself runs unprivileged; writes to system paths go
+# through narrowly-scoped root helpers in /usr/local/sbin. The paths below
+# are the ones those helpers legitimately need (package installs, account
+# changes, config edits, log validation, mounts), so they stay writable
+# inside the sandbox while the rest of the filesystem stays read-only.
+# ProtectHome must stay off so useradd/cron helpers can manage real homes,
+# and PrivateMounts must stay off so mount/unmount affect the host.
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=false
+PrivateMounts=false
+ReadWritePaths=/opt/rustmin/storage /opt/rustmin/backups /opt/rustmin/apt /opt/rustmin/awstats /opt/rustmin/perl /opt/rustmin/ruby /opt/rustmin/nis /opt/rustmin/cups /opt/rustmin/vservers /boot /var/yp /etc /home /run /var/spool/cron /var/spool/postfix /var/lib/bind /var/lib/awstats /var/lib/logrotate /var/lib/dpkg /var/lib/apt /var/cache/apt /var/log
+
+[Install]
+WantedBy=multi-user.target

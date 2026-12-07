@@ -1,0 +1,474 @@
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn guests_are_redirected_to_login(app: Application) {
+    app.get("/").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_login_page_renders(app: Application) {
+    app.get("/login").await.assert_ok();
+}
+
+#[laravel::test]
+async fn the_two_factor_page_requires_a_pending_login(app: Application) {
+    app.get("/login/two-factor")
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_dashboard_renders_for_a_signed_in_user(app: Application) {
+    app.get("/")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_users_and_password_pages(app: Application) {
+    app.get("/users").await.assert_redirect_to("/login");
+    app.get("/account/password").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_users_and_password_pages_render_for_a_signed_in_user(app: Application) {
+    app.get("/users")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+
+    app.get("/account/password")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_system_pages(app: Application) {
+    for path in [
+        "/logs",
+        "/cron",
+        "/processes",
+        "/logrotate",
+        "/backups",
+        "/quotas",
+        "/filesystems",
+    ] {
+        app.get(path).await.assert_redirect_to("/login");
+    }
+}
+
+#[laravel::test]
+async fn the_system_pages_render_for_a_signed_in_user(app: Application) {
+    for path in [
+        "/logs",
+        "/cron",
+        "/processes",
+        "/logrotate",
+        "/backups",
+        "/quotas",
+        "/filesystems",
+    ] {
+        app.get(path)
+            .with_session(json!({ "webmin_user": "root" }))
+            .await
+            .assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_log_stream(app: Application) {
+    app.get("/logs/stream").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_services_domains_and_browse(app: Application) {
+    app.get("/services").await.assert_redirect_to("/login");
+    app.get("/domains").await.assert_redirect_to("/login");
+    app.get("/backups/browse?path=/etc").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_services_and_domains_pages_render_for_a_signed_in_user(app: Application) {
+    app.get("/services")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+
+    app.get("/domains")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+
+    app.get("/backups/browse?path=/etc")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("cron.d");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_settings(app: Application) {
+    app.get("/settings").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_settings_page_renders_for_a_signed_in_user(app: Application) {
+    app.get("/settings")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_server_module_pages(app: Application) {
+    app.get("/servers").await.assert_redirect_to("/login");
+    app.get("/servers/nginx").await.assert_redirect_to("/login");
+    app.get("/awstats").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_server_module_pages_render_for_a_signed_in_user(app: Application) {
+    app.get("/servers")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+
+    app.get("/servers/nginx")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+
+    app.get("/awstats")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_setup_and_test_endpoints(app: Application) {
+    app.post("/servers/caddy/setup").await.assert_redirect_to("/login");
+    app.get("/servers/caddy/setup-log").await.assert_redirect_to("/login");
+    app.post("/servers/nginx/test-config")
+        .form([("path", "/etc/nginx/nginx.conf")])
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_live_progress_endpoints(app: Application) {
+    app.get("/packages/upgrade-log").await.assert_redirect_to("/login");
+    app.get("/backups/create-log?name=uji.tar.gz").await.assert_redirect_to("/login");
+    app.get("/awstats/generate-log?domain=app.rumahmode.co.id")
+        .await
+        .assert_redirect_to("/login");
+    app.post("/backups/create-live")
+        .form([("source_path", "/etc")])
+        .await
+        .assert_redirect_to("/login");
+    app.post("/awstats/generate-live")
+        .form([("domain", "app.rumahmode.co.id")])
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn a_signed_in_user_can_test_a_config(app: Application) {
+    app.post("/servers/nginx/test-config")
+        .with_session(json!({ "webmin_user": "root" }))
+        .form([("path", "/etc/nginx/nginx.conf")])
+        .await
+        .assert_redirect_to("/");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_database_page(app: Application) {
+    app.get("/mysql").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_database_page_renders_for_a_signed_in_user(app: Application) {
+    app.get("/mysql")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn the_split_database_pages_render_for_a_signed_in_user(app: Application) {
+    for path in [
+        "/mysql/databases",
+        "/mysql/tables",
+        "/mysql/data",
+        "/mysql/users",
+        "/mysql/grants",
+        "/mysql/binlog",
+        "/mysql/connection",
+        "/mysql/ssl",
+        "/mysql/admin-password",
+    ] {
+        app.get(path)
+            .with_session(json!({ "webmin_user": "root" }))
+            .await
+            .assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn the_tables_page_receives_the_selected_database(app: Application) {
+    app.get("/mysql/tables?db=app")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"selectedDb\":\"app\"");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_postgres_pages(app: Application) {
+    for path in [
+        "/postgres",
+        "/postgres/tables",
+        "/postgres/data",
+        "/postgres/users",
+        "/postgres/grants",
+        "/postgres/wal",
+        "/postgres/connection",
+        "/postgres/ssl",
+        "/postgres/admin-password",
+    ] {
+        app.get(path).await.assert_redirect_to("/login");
+    }
+}
+
+#[laravel::test]
+async fn the_postgres_pages_render_for_a_signed_in_user(app: Application) {
+    for path in [
+        "/postgres",
+        "/postgres/tables",
+        "/postgres/data",
+        "/postgres/users",
+        "/postgres/grants",
+        "/postgres/wal",
+        "/postgres/connection",
+        "/postgres/ssl",
+        "/postgres/admin-password",
+    ] {
+        app.get(path)
+            .with_session(json!({ "webmin_user": "root" }))
+            .await
+            .assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_postgres_allowed_hosts_page(app: Application) {
+    app.get("/postgres/pg-hba").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_postgres_allowed_hosts_page_renders_for_a_signed_in_user(app: Application) {
+    app.get("/postgres/pg-hba")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn the_postgres_data_page_includes_column_properties(app: Application) {
+    app.get("/postgres/data?db=api&schema=public&table=blogs")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"selectedTable\":\"blogs\"")
+        .assert_see("read_time_minute");
+}
+
+#[laravel::test]
+async fn the_postgres_tables_page_receives_the_selected_cluster(app: Application) {
+    app.get("/postgres/tables?cluster=17&db=postgres")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"selectedCluster\":\"17\"");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_ssh_page(app: Application) {
+    app.get("/ssh").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_ssh_page_renders_for_a_signed_in_user(app: Application) {
+    app.get("/ssh")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_new_system_pages(app: Application) {
+    for path in ["/files", "/perl", "/php", "/ruby", "/status", "/terminal"] {
+        app.get(path).await.assert_redirect_to("/login");
+    }
+    app.get("/files/list?path=/etc").await.assert_redirect_to("/login");
+    app.get("/files/read?path=/etc/hosts").await.assert_redirect_to("/login");
+    app.get("/status/metrics").await.assert_redirect_to("/login");
+    app.get("/perl/op-log?op=install").await.assert_redirect_to("/login");
+    app.get("/ruby/op-log?op=install").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_new_system_pages_render_for_a_signed_in_user(app: Application) {
+    for path in ["/files", "/php", "/status", "/terminal"] {
+        app.get(path)
+            .with_session(json!({ "webmin_user": "root" }))
+            .await
+            .assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn the_perl_and_ruby_pages_render_for_a_signed_in_user(app: Application) {
+    app.get("/perl")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("DateTime");
+
+    app.get("/ruby")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("bundler");
+}
+
+#[laravel::test]
+async fn the_files_api_lists_and_reads_for_a_signed_in_user(app: Application) {
+    app.get("/files/list?path=/etc")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("cron.d");
+
+    app.get("/files/read?path=/etc/hosts")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"exists\":true");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_file_manager_write_endpoints(app: Application) {
+    app.post("/files/delete").form([("path", "/tmp/x")]).await.assert_redirect_to("/login");
+    app.post("/terminal/run").form([("command", "id"), ("cwd", "/root")]).await.assert_redirect_to("/login");
+    app.post("/perl/install").form([("module", "DBI")]).await.assert_redirect_to("/login");
+    app.post("/php/setting").form([("version", "8.3"), ("sapi", "fpm"), ("directive", "memory_limit"), ("value", "128M")]).await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_transfer_page(app: Application) {
+    app.get("/transfer").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_transfer_page_renders_for_a_signed_in_user(app: Application) {
+    app.get("/transfer")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"component\":\"Transfer\"");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_network_security_pages(app: Application) {
+    for path in ["/bandwidth", "/fail2ban", "/firewalld", "/firewall", "/firewall?family=ipv6", "/network", "/nis", "/wrappers"] {
+        app.get(path).await.assert_redirect_to("/login");
+    }
+    app.get("/bandwidth/metrics").await.assert_redirect_to("/login");
+    app.get("/nis/op-log?op=setup").await.assert_redirect_to("/login");
+    app.get("/nis/table-read?map=passwd").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_network_security_pages_render_for_a_signed_in_user(app: Application) {
+    for path in ["/bandwidth", "/fail2ban", "/firewalld", "/firewall", "/firewall?family=ipv6", "/network", "/nis", "/wrappers"] {
+        app.get(path)
+            .with_session(json!({ "webmin_user": "root" }))
+            .await
+            .assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn the_bandwidth_metrics_endpoint_responds(app: Application) {
+    app.get("/bandwidth/metrics")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("eth0");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_hardware_system_pages(app: Application) {
+    for path in ["/grub", "/hardware", "/raid", "/lvm", "/partitions", "/printers", "/time"] {
+        app.get(path).await.assert_redirect_to("/login");
+    }
+    app.get("/printers/setup-log").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_hardware_system_pages_render_for_a_signed_in_user(app: Application) {
+    for path in ["/grub", "/hardware", "/raid", "/lvm", "/partitions", "/printers", "/time"] {
+        app.get(path)
+            .with_session(json!({ "webmin_user": "root" }))
+            .await
+            .assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn the_hardware_page_lists_the_pci_devices(app: Application) {
+    app.get("/hardware")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("sda");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_virtual_servers_page(app: Application) {
+    app.get("/virtualservers").await.assert_redirect_to("/login");
+    app.get("/virtualservers/logs?domain=example.com&kind=access").await.assert_redirect_to("/login");
+    app.get("/virtualservers/disk-usage?domain=example.com").await.assert_redirect_to("/login");
+    app.get("/virtualservers/op-log?op=create").await.assert_redirect_to("/login");
+    app.post("/virtualservers/create-live")
+        .form([("kind", "top"), ("domain", "x.co.id")])
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_virtual_servers_page_renders_for_a_signed_in_user(app: Application) {
+    app.get("/virtualservers")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("rumahmode.co.id");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_ssl_endpoints(app: Application) {
+    app.post("/virtualservers/cert-paths").form([("domain", "example.com")]).await.assert_redirect_to("/login");
+    app.post("/virtualservers/remove-cert").form([("domain", "example.com")]).await.assert_redirect_to("/login");
+    app.post("/virtualservers/generate-cert").form([("domain", "example.com"), ("mode", "self")]).await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_dashboard_shows_the_primary_ip_address(app: Application) {
+    app.get("/")
+        .with_session(json!({ "webmin_user": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"ipAddress\":\"");
+}
