@@ -93,7 +93,7 @@ pub fn verify_code(secret_base32: &str, code: &str, timestamp_secs: u64) -> bool
         // Satu langkah sebelum dan sesudah untuk toleransi jam.
         let candidates = [counter - delta.min(counter), counter + delta];
         for candidate in candidates {
-            if hotp(&secret, candidate, 6).to_string() == code {
+            if format!("{:06}", hotp(&secret, candidate, 6)) == code {
                 return true;
             }
         }
