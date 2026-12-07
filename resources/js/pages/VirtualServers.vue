@@ -17,6 +17,8 @@ interface VsInfo {
     created_on: string;
     ip_address: string;
     features: string[];
+    native: boolean;
+    legacy: boolean;
     php_mode: string;
     php_version: string;
     php_error_log: string;
@@ -871,6 +873,16 @@ const LOG_KINDS = [
                 </label>
                 <p v-if="info" class="pb-1 font-mono text-[11px] text-white/35">
                     {{ info.server_type }} · {{ info.username }} · {{ info.ip_address }}
+                    <span
+                        v-if="info.native"
+                        class="ml-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] text-emerald-300"
+                        >Native RustMin</span
+                    >
+                    <span
+                        v-else-if="info.legacy"
+                        class="ml-2 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-200"
+                        >Legacy Virtualmin</span
+                    >
                 </p>
             </div>
         </GlassCard>

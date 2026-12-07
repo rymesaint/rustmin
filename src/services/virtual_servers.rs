@@ -59,6 +59,8 @@ pub struct VsInfo {
     pub ssl_expiry: String,
     pub ssl_candidates: String,
     pub disabled: bool,
+    pub native: bool,
+    pub legacy: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -331,10 +333,12 @@ pub fn parse_info(text: &str) -> Option<VsInfo> {
         ssl_expiry: block_value(&fields, "SSL cert expiry"),
         ssl_candidates: block_value(&fields, "SSL candidate hostnames"),
         disabled,
+        native: false,
+        legacy: true,
     })
 }
 
-pub async fn info(domain: &str) -> Option<VsInfo> {
+async fn legacy_info(domain: &str) -> Option<VsInfo> {
     if !valid_domain(domain) {
         return None;
     }
@@ -358,7 +362,7 @@ pub async fn info(domain: &str) -> Option<VsInfo> {
     Some(info)
 }
 
-pub async fn features() -> Vec<FeatureDef> {
+async fn legacy_features() -> Vec<FeatureDef> {
     if let Ok(cache) = FEATURES_CACHE.lock()
         && let Some((at, features)) = &*cache
         && at.elapsed() < Duration::from_secs(300)
@@ -407,7 +411,7 @@ pub async fn features() -> Vec<FeatureDef> {
     features
 }
 
-pub async fn dns_records(domain: &str) -> Vec<DnsRecord> {
+async fn legacy_dns_records(domain: &str) -> Vec<DnsRecord> {
     if !valid_domain(domain) {
         return Vec::new();
     }
@@ -433,7 +437,7 @@ pub async fn dns_records(domain: &str) -> Vec<DnsRecord> {
         .collect()
 }
 
-pub async fn redirects(domain: &str) -> Vec<RedirectInfo> {
+async fn legacy_redirects(domain: &str) -> Vec<RedirectInfo> {
     if !valid_domain(domain) {
         return Vec::new();
     }
@@ -462,7 +466,7 @@ pub async fn redirects(domain: &str) -> Vec<RedirectInfo> {
         .collect()
 }
 
-pub async fn proxies(domain: &str) -> Vec<ProxyInfo> {
+async fn legacy_proxies(domain: &str) -> Vec<ProxyInfo> {
     if !valid_domain(domain) {
         return Vec::new();
     }
@@ -481,7 +485,7 @@ pub async fn proxies(domain: &str) -> Vec<ProxyInfo> {
         .collect()
 }
 
-pub async fn installed_scripts(domain: &str) -> Vec<InstalledScript> {
+async fn legacy_installed_scripts(domain: &str) -> Vec<InstalledScript> {
     if !valid_domain(domain) {
         return Vec::new();
     }
@@ -502,7 +506,7 @@ pub async fn installed_scripts(domain: &str) -> Vec<InstalledScript> {
         .collect()
 }
 
-pub async fn available_scripts() -> Vec<AvailableScript> {
+async fn legacy_available_scripts() -> Vec<AvailableScript> {
     if let Ok(cache) = AVAILABLE_SCRIPTS_CACHE.lock()
         && let Some((at, scripts)) = &*cache
         && at.elapsed() < Duration::from_secs(300)
@@ -538,7 +542,7 @@ pub async fn available_scripts() -> Vec<AvailableScript> {
     scripts
 }
 
-pub async fn php_versions(domain: &str) -> Vec<String> {
+async fn legacy_php_versions(domain: &str) -> Vec<String> {
     if let Ok(cache) = PHP_VERSIONS_CACHE.lock()
         && let Some((at, versions)) = cache.as_ref().and_then(|map| map.get(domain))
         && at.elapsed() < Duration::from_secs(300)
@@ -570,7 +574,7 @@ pub async fn php_versions(domain: &str) -> Vec<String> {
     versions
 }
 
-pub async fn php_ini_values(domain: &str) -> Vec<(String, String)> {
+async fn legacy_php_ini_values(domain: &str) -> Vec<(String, String)> {
     if !valid_domain(domain) {
         return Vec::new();
     }
@@ -587,38 +591,7 @@ pub async fn php_ini_values(domain: &str) -> Vec<(String, String)> {
     }
 }
 
-pub async fn create_top(domain: &str, user: &str, password: &str, desc: &str, features: &[String], ip: &str) -> bool {
-    if !valid_domain(domain) || !valid_user(user) || features.iter().any(|f| !valid_feature(f)) {
-        return false;
-    }
-    if !ip.is_empty() && !valid_ip(ip) {
-        return false;
-    }
-    if desc.len() > 255 || desc.contains('\n') {
-        return false;
-    }
-    let mut args: Vec<String> = vec![
-        "create-domain".into(),
-        "--domain".into(),
-        domain.into(),
-        "--user".into(),
-        user.into(),
-    ];
-    if !desc.trim().is_empty() {
-        args.push("--desc".into());
-        args.push(desc.trim().to_string());
-    }
-    if !ip.is_empty() {
-        args.push("--ip".into());
-        args.push(ip.to_string());
-    }
-    for feature in features {
-        args.push(format!("--{feature}"));
-    }
-    start_background("create", &args, Some(password)).await
-}
-
-pub async fn create_subserver(parent: &str, domain: &str, features: &[String]) -> bool {
+async fn legacy_create_subserver(parent: &str, domain: &str, features: &[String]) -> bool {
     if !valid_domain(parent) || !valid_domain(domain) || features.iter().any(|f| !valid_feature(f)) {
         return false;
     }
@@ -635,7 +608,7 @@ pub async fn create_subserver(parent: &str, domain: &str, features: &[String]) -
     start_background("create", &args, None).await
 }
 
-pub async fn create_subdomain(parent: &str, domain: &str, features: &[String]) -> bool {
+async fn legacy_create_subdomain(parent: &str, domain: &str, features: &[String]) -> bool {
     if !valid_domain(parent)
         || !valid_domain(domain)
         || !domain.ends_with(parent)
@@ -657,7 +630,7 @@ pub async fn create_subdomain(parent: &str, domain: &str, features: &[String]) -
     start_background("create", &args, None).await
 }
 
-pub async fn create_alias(target: &str, domain: &str, mode: &str) -> bool {
+async fn legacy_create_alias(target: &str, domain: &str, mode: &str) -> bool {
     let flag = match mode {
         "mail" => "--alias-with-mail",
         "dns" => "--alias-with-dns",
@@ -676,7 +649,7 @@ pub async fn create_alias(target: &str, domain: &str, mode: &str) -> bool {
     start_background("create", &args, None).await
 }
 
-pub async fn clone(domain: &str, new_domain: &str, new_user: &str, password: &str, ip: &str) -> bool {
+async fn legacy_clone(domain: &str, new_domain: &str, new_user: &str, password: &str, ip: &str) -> bool {
     if !valid_domain(domain) || !valid_domain(new_domain) || !valid_user(new_user) {
         return false;
     }
@@ -699,13 +672,13 @@ pub async fn clone(domain: &str, new_domain: &str, new_user: &str, password: &st
     start_background("clone", &args, Some(password)).await
 }
 
-pub async fn rename(domain: &str, new_domain: &str) -> bool {
+async fn legacy_rename(domain: &str, new_domain: &str) -> bool {
     valid_domain(domain)
         && valid_domain(new_domain)
         && ok(&["rename-domain", "--domain", domain, "--new-domain", new_domain]).await
 }
 
-pub async fn set_ip(domain: &str, ip: &str) -> bool {
+async fn legacy_set_ip(domain: &str, ip: &str) -> bool {
     if !valid_domain(domain) {
         return false;
     }
@@ -718,15 +691,15 @@ pub async fn set_ip(domain: &str, ip: &str) -> bool {
     }
 }
 
-pub async fn enable(domain: &str) -> bool {
+async fn legacy_enable(domain: &str) -> bool {
     valid_domain(domain) && ok(&["enable-domain", "--domain", domain]).await
 }
 
-pub async fn disable(domain: &str) -> bool {
+async fn legacy_disable(domain: &str) -> bool {
     valid_domain(domain) && ok(&["disable-domain", "--domain", domain]).await
 }
 
-pub async fn start_delete(domain: &str) -> bool {
+async fn legacy_start_delete(domain: &str) -> bool {
     valid_domain(domain)
         && start_background(
             "delete",
@@ -786,7 +759,7 @@ pub async fn install_cert_path_newkey(domain: &str, cert_path: &str) -> bool {
         && run(&["install-cert-path-newkey", domain, cert_path], None).await.0
 }
 
-pub async fn install_cert_paths(domain: &str, cert_path: &str, key_path: &str, chain_path: &str) -> bool {
+async fn legacy_install_cert_paths(domain: &str, cert_path: &str, key_path: &str, chain_path: &str) -> bool {
     if !valid_domain(domain)
         || !valid_cert_path(cert_path)
         || !valid_cert_path(key_path)
@@ -817,7 +790,7 @@ pub struct CertFields {
     pub ec: bool,
 }
 
-pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool {
+async fn legacy_generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool {
     if !valid_domain(domain) {
         return false;
     }
@@ -877,7 +850,7 @@ pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool
     ok(&args.iter().map(|arg| arg.as_str()).collect::<Vec<_>>()).await
 }
 
-pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> bool {
+async fn legacy_install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> bool {
     if !valid_domain(domain) || !valid_pem_pair(cert, key) {
         return false;
     }
@@ -888,11 +861,11 @@ pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> b
     run(&["install-cert-file", domain], Some(&payload)).await.0
 }
 
-pub async fn self_signed(domain: &str) -> bool {
+async fn legacy_self_signed(domain: &str) -> bool {
     valid_domain(domain) && ok(&["generate-cert", "--domain", domain, "--self"]).await
 }
 
-pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
+async fn legacy_start_letsencrypt(domain: &str, check_first: bool) -> bool {
     if !valid_domain(domain) {
         return false;
     }
@@ -903,7 +876,7 @@ pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
     start_background("letsencrypt", &args, None).await
 }
 
-pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, ttl: u32) -> bool {
+async fn legacy_dns_add(domain: &str, name: &str, record_type: &str, value: &str, ttl: u32) -> bool {
     if !valid_domain(domain) || !valid_dns_name(name) || !valid_record_type(record_type) || !valid_record_value(value) {
         return false;
     }
@@ -914,7 +887,7 @@ pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, t
     ok(&["modify-dns", "--domain", domain, "--add-record-with-ttl", &record]).await
 }
 
-pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str) -> bool {
+async fn legacy_dns_remove(domain: &str, name: &str, record_type: &str, value: &str) -> bool {
     if !valid_domain(domain) || !valid_dns_name(name) || !valid_record_type(record_type) {
         return false;
     }
@@ -928,7 +901,7 @@ pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str
     ok(&["modify-dns", "--domain", domain, "--remove-record", &record]).await
 }
 
-pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
+async fn legacy_dns_option(domain: &str, option: &str, enabled: bool) -> bool {
     let flag = match (option, enabled) {
         ("spf", true) => "--spf",
         ("spf", false) => "--no-spf",
@@ -939,7 +912,7 @@ pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
     valid_domain(domain) && ok(&["modify-dns", "--domain", domain, flag]).await
 }
 
-pub async fn web_proxy(domain: &str, url: &str) -> bool {
+async fn legacy_web_proxy(domain: &str, url: &str) -> bool {
     if !valid_domain(domain) {
         return false;
     }
@@ -952,13 +925,13 @@ pub async fn web_proxy(domain: &str, url: &str) -> bool {
     }
 }
 
-pub async fn php_version(domain: &str, version: &str) -> bool {
+async fn legacy_php_version(domain: &str, version: &str) -> bool {
     let valid =
         version.split('.').collect::<Vec<_>>().len() == 2 && version.chars().all(|c| c.is_ascii_digit() || c == '.');
     valid_domain(domain) && valid && ok(&["modify-web", "--domain", domain, "--php-version", version]).await
 }
 
-pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
+async fn legacy_php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
     if !valid_domain(domain) || !matches!(mode, "none" | "mod_php" | "cgi" | "fcgid" | "fpm") {
         return false;
     }
@@ -981,12 +954,12 @@ pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
     }
 }
 
-pub async fn php_log(domain: &str, enabled: bool) -> bool {
+async fn legacy_php_log(domain: &str, enabled: bool) -> bool {
     let flag = if enabled { "--default-php-log" } else { "--no-php-log" };
     valid_domain(domain) && ok(&["modify-web", "--domain", domain, flag]).await
 }
 
-pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
+async fn legacy_php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
     valid_domain(domain) && valid_php_directive(directive) && (value.is_empty() || valid_php_value(value)) && {
         let mut args: Vec<&str> = vec!["modify-php-ini", "--domain", domain, "--ini-name", directive];
         let owned: String;
@@ -1002,7 +975,7 @@ pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
     }
 }
 
-pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) -> bool {
+async fn legacy_redirect_create(domain: &str, path: &str, dest: &str, exact: bool) -> bool {
     if !valid_domain(domain) || !valid_redirect_path(path) || !(valid_url(dest) || valid_redirect_path(dest)) {
         return false;
     }
@@ -1022,24 +995,24 @@ pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) 
     ok(&args).await
 }
 
-pub async fn redirect_delete(domain: &str, path: &str) -> bool {
+async fn legacy_redirect_delete(domain: &str, path: &str) -> bool {
     valid_domain(domain)
         && valid_redirect_path(path)
         && ok(&["delete-redirect", "--domain", domain, "--path", path]).await
 }
 
-pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
+async fn legacy_proxy_create(domain: &str, path: &str, url: &str) -> bool {
     valid_domain(domain)
         && valid_redirect_path(path)
         && valid_url(url)
         && ok(&["create-proxy", "--domain", domain, "--path", path, "--url", url]).await
 }
 
-pub async fn proxy_delete(domain: &str, path: &str) -> bool {
+async fn legacy_proxy_delete(domain: &str, path: &str) -> bool {
     valid_domain(domain) && valid_redirect_path(path) && ok(&["delete-proxy", "--domain", domain, "--path", path]).await
 }
 
-pub async fn start_script(
+async fn legacy_start_script(
     domain: &str,
     script_type: &str,
     path: &str,
@@ -1267,6 +1240,336 @@ async fn exec(helper: &str, args: &[&str], stdin_data: Option<&str>) -> (bool, S
             String::from_utf8_lossy(&output.stdout).to_string(),
         ),
         Err(_) => (false, String::new()),
+    }
+}
+
+// ---------- wrapper native/legacy ----------
+
+pub async fn native_domains() -> Vec<String> {
+    crate::services::native_vs::native_domains().await
+}
+
+async fn native_row(domain: &str) -> Option<crate::models::VirtualServer> {
+    crate::services::native_vs::find_row(domain).await
+}
+
+pub async fn info(domain: &str) -> Option<VsInfo> {
+    match native_row(domain).await {
+        Some(row) => Some(crate::services::native_vs::row_info(&row)),
+        None => legacy_info(domain).await,
+    }
+}
+
+pub async fn features() -> Vec<FeatureDef> {
+    let legacy = legacy_features().await;
+    if !legacy.is_empty() {
+        return legacy;
+    }
+    [
+        ("web", "Website (Nginx)"),
+        ("dns", "DNS domain"),
+        ("mail", "Mail untuk domain"),
+        ("mysql", "Database MariaDB"),
+        ("postgres", "Database PostgreSQL"),
+        ("logrotate", "Rotasi log"),
+        ("spam", "Filter spam"),
+        ("ftp", "FTP virtual"),
+        ("ssl", "Website SSL"),
+    ]
+    .into_iter()
+    .map(|(code, description)| FeatureDef {
+        code: code.to_string(),
+        description: description.to_string(),
+        enabled: "Yes".to_string(),
+    })
+    .collect()
+}
+
+pub async fn available_scripts() -> Vec<AvailableScript> {
+    let legacy = legacy_available_scripts().await;
+    if !legacy.is_empty() {
+        return legacy;
+    }
+    vec![AvailableScript {
+        script_type: "wordpress".to_string(),
+        name: "WordPress".to_string(),
+        description: "WordPress (installer native RustMin)".to_string(),
+        versions: vec!["latest".to_string()],
+    }]
+}
+
+pub async fn php_versions(domain: &str) -> Vec<String> {
+    let mut versions: Vec<String> = std::fs::read_dir("/etc/php")
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.path().join("fpm").is_dir())
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    versions.sort();
+    if versions.is_empty() {
+        versions = legacy_php_versions(domain).await;
+    }
+    versions
+}
+
+pub async fn dns_records(domain: &str) -> Vec<DnsRecord> {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::dns_records(&row).await,
+        None => legacy_dns_records(domain).await,
+    }
+}
+
+pub async fn redirects(domain: &str) -> Vec<RedirectInfo> {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::redirects(&row).await,
+        None => legacy_redirects(domain).await,
+    }
+}
+
+pub async fn proxies(domain: &str) -> Vec<ProxyInfo> {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::proxies_list(&row).await,
+        None => legacy_proxies(domain).await,
+    }
+}
+
+pub async fn installed_scripts(domain: &str) -> Vec<InstalledScript> {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::installed_scripts(&row).await,
+        None => legacy_installed_scripts(domain).await,
+    }
+}
+
+pub async fn php_ini_values(domain: &str) -> Vec<(String, String)> {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::php_ini_map(&row),
+        None => legacy_php_ini_values(domain).await,
+    }
+}
+
+pub async fn create_top(domain: &str, user: &str, password: &str, desc: &str, features: &[String], ip: &str) -> bool {
+    crate::services::native_vs::create_top(domain, user, password, desc, features, ip)
+}
+
+pub async fn create_subserver(parent: &str, domain: &str, features: &[String]) -> bool {
+    match native_row(parent).await {
+        Some(row) => crate::services::native_vs::create_subserver(&row, domain, features),
+        None => legacy_create_subserver(parent, domain, features).await,
+    }
+}
+
+pub async fn create_subdomain(parent: &str, domain: &str, features: &[String]) -> bool {
+    match native_row(parent).await {
+        Some(row) => crate::services::native_vs::create_subdomain(&row, domain, features),
+        None => legacy_create_subdomain(parent, domain, features).await,
+    }
+}
+
+pub async fn create_alias(target: &str, domain: &str, mode: &str) -> bool {
+    match native_row(target).await {
+        Some(row) => crate::services::native_vs::create_alias(&row, domain, mode).await,
+        None => legacy_create_alias(target, domain, mode).await,
+    }
+}
+
+pub async fn clone(domain: &str, new_domain: &str, new_user: &str, password: &str, ip: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::clone_row(&row, new_domain, new_user, password, ip),
+        None => legacy_clone(domain, new_domain, new_user, password, ip).await,
+    }
+}
+
+pub async fn rename(domain: &str, new_domain: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::rename(&row, new_domain).await,
+        None => legacy_rename(domain, new_domain).await,
+    }
+}
+
+pub async fn set_ip(domain: &str, ip: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::set_ip(&row, ip).await,
+        None => legacy_set_ip(domain, ip).await,
+    }
+}
+
+pub async fn enable(domain: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::set_disabled(&row, false).await,
+        None => legacy_enable(domain).await,
+    }
+}
+
+pub async fn disable(domain: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::set_disabled(&row, true).await,
+        None => legacy_disable(domain).await,
+    }
+}
+
+pub async fn start_delete(domain: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::delete_row(&row),
+        None => legacy_start_delete(domain).await,
+    }
+}
+
+pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::install_cert(&row, cert, key, chain).await,
+        None => legacy_install_cert(domain, cert, key, chain).await,
+    }
+}
+
+pub async fn install_cert_paths(domain: &str, cert_path: &str, key_path: &str, chain_path: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::install_cert_paths(&row, cert_path, key_path, chain_path).await,
+        None => legacy_install_cert_paths(domain, cert_path, key_path, chain_path).await,
+    }
+}
+
+pub async fn self_signed(domain: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => {
+            crate::services::native_vs::self_signed(
+                &row,
+                &CertFields {
+                    org: String::new(),
+                    unit: String::new(),
+                    country: String::new(),
+                    state: String::new(),
+                    locality: String::new(),
+                    email: String::new(),
+                    cn: String::new(),
+                    sha2: false,
+                    ec: false,
+                },
+            )
+            .await
+        }
+        None => legacy_self_signed(domain).await,
+    }
+}
+
+pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool {
+    match native_row(domain).await {
+        Some(row) => {
+            if csr {
+                crate::services::native_vs::generate_csr(&row, fields).await
+            } else {
+                crate::services::native_vs::self_signed(&row, fields).await
+            }
+        }
+        None => legacy_generate_cert(domain, csr, fields).await,
+    }
+}
+
+pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
+    let _ = check_first;
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::start_letsencrypt(&row),
+        None => legacy_start_letsencrypt(domain, check_first).await,
+    }
+}
+
+pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, ttl: u32) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::dns_add(&row, name, record_type, value, ttl).await,
+        None => legacy_dns_add(domain, name, record_type, value, ttl).await,
+    }
+}
+
+pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::dns_remove(&row, name, record_type, value).await,
+        None => legacy_dns_remove(domain, name, record_type, value).await,
+    }
+}
+
+pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::dns_option(&row, option, enabled).await,
+        None => legacy_dns_option(domain, option, enabled).await,
+    }
+}
+
+pub async fn web_proxy(domain: &str, url: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::web_proxy(&row, url).await,
+        None => legacy_web_proxy(domain, url).await,
+    }
+}
+
+pub async fn php_version(domain: &str, version: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::php_version(&row, version).await,
+        None => legacy_php_version(domain, version).await,
+    }
+}
+
+pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::php_mode(&row, mode, fpm_mode).await,
+        None => legacy_php_mode(domain, mode, fpm_mode).await,
+    }
+}
+
+pub async fn php_log(domain: &str, enabled: bool) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::php_log(&row, enabled).await,
+        None => legacy_php_log(domain, enabled).await,
+    }
+}
+
+pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::php_ini_set(&row, directive, value).await,
+        None => legacy_php_ini_set(domain, directive, value).await,
+    }
+}
+
+pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::redirect_create(&row, path, dest, exact).await,
+        None => legacy_redirect_create(domain, path, dest, exact).await,
+    }
+}
+
+pub async fn redirect_delete(domain: &str, path: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::redirect_delete(&row, path).await,
+        None => legacy_redirect_delete(domain, path).await,
+    }
+}
+
+pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::proxy_create(&row, path, url).await,
+        None => legacy_proxy_create(domain, path, url).await,
+    }
+}
+
+pub async fn proxy_delete(domain: &str, path: &str) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::proxy_delete(&row, path).await,
+        None => legacy_proxy_delete(domain, path).await,
+    }
+}
+
+pub async fn start_script(
+    domain: &str,
+    script_type: &str,
+    path: &str,
+    db_type: &str,
+    db_name: &str,
+    new_db: bool,
+) -> bool {
+    match native_row(domain).await {
+        Some(row) => crate::services::native_vs::start_script(&row, script_type, path, db_type, db_name, new_db),
+        None => legacy_start_script(domain, script_type, path, db_type, db_name, new_db).await,
     }
 }
 

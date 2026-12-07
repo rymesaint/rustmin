@@ -15,6 +15,7 @@ pub mod logrotate;
 pub mod logs;
 pub mod lvm;
 pub mod mysql;
+pub mod native_vs;
 pub mod network;
 pub mod nis;
 pub mod partition;

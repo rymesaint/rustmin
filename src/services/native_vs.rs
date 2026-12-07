@@ -1,0 +1,1830 @@
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
+
+use crate::models::VirtualServer;
+use crate::services::accounts;
+use crate::services::mysql;
+use crate::services::postgres;
+use crate::services::virtual_servers::{
+    CertFields, DnsRecord, InstalledScript, ProxyInfo, RedirectInfo, VsInfo, valid_domain, valid_feature, valid_ip,
+    valid_user,
+};
+
+const VS_HELPER: &str = "/usr/local/sbin/rustmin-vs";
+
+pub async fn find_row(domain: &str) -> Option<VirtualServer> {
+    VirtualServer::first_where(VirtualServer::domain.eq(domain))
+        .await
+        .ok()
+        .flatten()
+}
+
+pub async fn native_domains() -> Vec<String> {
+    VirtualServer::query()
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|row| row.domain)
+        .collect()
+}
+
+pub fn row_info(row: &VirtualServer) -> VsInfo {
+    VsInfo {
+        domain: row.domain.clone(),
+        id: row.id.to_string(),
+        server_type: match row.server_type.as_str() {
+            "subserver" => "Sub-server".to_string(),
+            "subdomain" => "Subdomain".to_string(),
+            "alias" => "Alias server".to_string(),
+            _ => "Top-level server".to_string(),
+        },
+        url: format!("http://{}/", row.domain),
+        username: row.username.clone(),
+        home: row.home.clone(),
+        html_dir: row.html_dir.clone(),
+        created_on: format!("{}", row.created_at),
+        ip_address: if row.ip_address.is_empty() {
+            format!("{} (Shared)", primary_ipv4())
+        } else {
+            row.ip_address.clone()
+        },
+        features: row.features.split_whitespace().map(str::to_string).collect(),
+        php_mode: row.php_mode.clone(),
+        php_version: row.php_version.clone(),
+        php_error_log: if row.php_log_enabled {
+            format!("{}/logs/php_log", row.home)
+        } else {
+            String::new()
+        },
+        access_log: format!("/var/log/virtualmin/{}_access_log", row.domain),
+        error_log: format!("/var/log/virtualmin/{}_error_log", row.domain),
+        ssl_expiry: row.ssl_expiry.clone().unwrap_or_default(),
+        ssl_candidates: format!("{} www.{}", row.domain, row.domain),
+        disabled: row.disabled,
+        native: true,
+        legacy: false,
+    }
+}
+
+pub fn primary_ipv4() -> String {
+    match std::process::Command::new("hostname").arg("-I").output() {
+        Ok(out) => String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .find(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok())
+            .unwrap_or_default()
+            .to_string(),
+        Err(_) => String::new(),
+    }
+}
+
+fn server_ip(row: &VirtualServer) -> String {
+    if row.ip_address.is_empty() {
+        primary_ipv4()
+    } else {
+        row.ip_address.clone()
+    }
+}
+
+async fn vs_run(args: &[&str], stdin_data: Option<&str>) -> (bool, String) {
+    exec(VS_HELPER, args, stdin_data).await
+}
+
+async fn exec(helper: &str, args: &[&str], stdin_data: Option<&str>) -> (bool, String) {
+    let mut cmd = Command::new("sudo");
+    cmd.arg("-n").arg(helper);
+    cmd.args(args.iter().copied());
+    cmd.stdin(std::process::Stdio::piped());
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
+
+    let Ok(mut child) = cmd.spawn() else {
+        return (false, String::new());
+    };
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data.as_bytes()).await;
+    }
+    match child.wait_with_output().await {
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
+        Err(_) => (false, String::new()),
+    }
+}
+
+fn socket_path(version: &str, pool_id: &str) -> String {
+    format!("/run/php/php{version}-fpm-{pool_id}.sock")
+}
+
+pub fn zone_template(domain: &str, ip: &str, mail: bool) -> String {
+    let serial = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        / 86_400)
+        * 100
+        + 1;
+    let mut out = format!(
+        "$TTL 3600\n{domain}. IN SOA ns1.{domain}. hostmaster.{domain}. (\n{serial} 7200 3600 1209600 3600 )\n{domain}. IN NS ns1.{domain}.\nns1 IN A {ip}\n{domain}. IN A {ip}\nwww IN A {ip}\n"
+    );
+    if mail {
+        out.push_str(&format!(
+            "{domain}. IN MX 10 mail.{domain}.\nmail IN A {ip}\n{domain}. IN TXT \"v=spf1 mx -all\"\n"
+        ));
+    }
+    out
+}
+
+fn bump_serial(content: &str) -> String {
+    let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+    for line in lines.iter_mut() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() == 1
+            && let Ok(serial) = tokens[0].parse::<u64>()
+        {
+            *line = (serial + 1).to_string();
+            break;
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+pub fn vhost_template(row: &VirtualServer) -> String {
+    let listen_ip = if row.ip_address.is_empty() {
+        String::new()
+    } else {
+        format!("{}:", row.ip_address)
+    };
+    let mut out = String::new();
+    out.push_str("server {\n");
+    out.push_str(&format!("\tlisten {}80;\n", listen_ip));
+    if row.ssl_enabled {
+        out.push_str(&format!("\tlisten {}443 ssl http2;\n", listen_ip));
+        out.push_str(&format!(
+            "\tssl_certificate /etc/ssl/rustmin/{}/ssl.cert;\n\tssl_certificate_key /etc/ssl/rustmin/{}/ssl.key;\n\tssl_protocols TLSv1.2 TLSv1.3;\n",
+            row.domain, row.domain
+        ));
+    }
+    let names = if row.server_type == "alias" {
+        row.domain.clone()
+    } else {
+        format!("{} www.{}", row.domain, row.domain)
+    };
+    out.push_str(&format!("\tserver_name {};\n", names));
+    out.push_str(&format!("\troot {};\n", row.html_dir));
+    out.push_str("\tindex index.php index.htm index.html;\n");
+    out.push_str(&format!(
+        "\taccess_log /var/log/virtualmin/{}_access_log;\n\terror_log /var/log/virtualmin/{}_error_log;\n",
+        row.domain, row.domain
+    ));
+    out.push_str("\tlocation / {\n\t\ttry_files $uri $uri/ =404;\n\t}\n");
+    out.push_str(&format!(
+        "\tlocation ~ \\.php(/|$) {{\n\t\ttry_files $uri =404;\n\t\tfastcgi_pass unix:{};\n\t\tinclude fastcgi_params;\n\t\tfastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n\t}}\n",
+        socket_path(&row.php_version, &row.pool_id)
+    ));
+    out.push_str("}\n");
+    out
+}
+
+pub fn pool_template(row: &VirtualServer) -> String {
+    let mut out = format!(
+        "[{}]\nuser = {}\ngroup = {}\nlisten = {}\nlisten.owner = {}\nlisten.group = {}\npm = {}\npm.max_children = 5\npm.start_servers = 2\npm.min_spare_servers = 1\npm.max_spare_servers = 3\ncatch_workers_output = yes\n",
+        row.pool_id,
+        row.username,
+        row.username,
+        socket_path(&row.php_version, &row.pool_id),
+        row.username,
+        row.username,
+        row.fpm_mode,
+    );
+    if row.php_log_enabled {
+        out.push_str(&format!(
+            "php_admin_value[error_log] = {}/logs/php_log\nphp_admin_flag[log_errors] = on\n",
+            row.home
+        ));
+    }
+    for line in row.php_ini.lines() {
+        if let Some((key, value)) = line.split_once('=') {
+            let key = key.trim();
+            let value = value.trim();
+            if !key.is_empty() && !value.is_empty() {
+                out.push_str(&format!("php_admin_value[{key}] = {value}\n"));
+            }
+        }
+    }
+    out
+}
+
+fn has_feature(row: &VirtualServer, feature: &str) -> bool {
+    row.features.split_whitespace().any(|f| f == feature)
+}
+
+async fn write_pool(row: &VirtualServer) -> bool {
+    vs_run(
+        &["write-pool", &row.pool_id, &row.php_version],
+        Some(&pool_template(row)),
+    )
+    .await
+    .0
+}
+
+async fn write_nginx(row: &VirtualServer) -> bool {
+    vs_run(&["write-nginx", &row.domain], Some(&vhost_template(row)))
+        .await
+        .0
+}
+
+async fn write_zone_row(row: &VirtualServer) -> bool {
+    let content = zone_template(&row.domain, &server_ip(row), has_feature(row, "mail"));
+    vs_run(&["write-zone", &row.domain], Some(&content)).await.0
+}
+
+async fn write_all_files(row: &VirtualServer) -> bool {
+    if has_feature(row, "web") && !write_pool(row).await {
+        return false;
+    }
+    if has_feature(row, "dns") && !write_zone_row(row).await {
+        return false;
+    }
+    if has_feature(row, "web") && !write_nginx(row).await {
+        return false;
+    }
+    true
+}
+
+struct OpLog {
+    file: tokio::fs::File,
+    child: tokio::process::Child,
+}
+
+async fn begin_op(op: &str) -> Option<OpLog> {
+    let log_path = crate::services::virtual_servers::log_path(op)?;
+    let dir = log_path.parent()?;
+    std::fs::create_dir_all(dir).ok()?;
+    let file = tokio::fs::File::create(&log_path).await.ok()?;
+    let child = Command::new("sleep").arg("999999").spawn().ok()?;
+    if let Some(id) = child.id()
+        && let Some(pid_path) = crate::services::virtual_servers::pid_path(op)
+    {
+        let _ = std::fs::write(&pid_path, id.to_string());
+    }
+    Some(OpLog { file, child })
+}
+
+async fn log_line(log: &mut OpLog, message: &str) {
+    let _ = log.file.write_all(format!("{message}\n").as_bytes()).await;
+}
+
+async fn finish_op(mut log: OpLog) {
+    let _ = log.child.kill().await;
+}
+
+fn sanitize_ident(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect();
+    cleaned.trim_matches('_').to_string()
+}
+
+async fn maybe_create_databases(log: &mut OpLog, row: &VirtualServer, features: &[String], password: &str) {
+    let ident = sanitize_ident(&row.username);
+    if ident.is_empty() {
+        return;
+    }
+    if features.iter().any(|f| f == "mysql") {
+        log_line(log, &format!("[db] Membuat database MariaDB {ident}…")).await;
+        if mysql::create_database(&ident, "utf8mb4", "utf8mb4_general_ci").await {
+            let privs = mysql::PRIVILEGES.join(",");
+            let _ = mysql::create_user(&ident, "%", password, &privs).await;
+        }
+    }
+    if features.iter().any(|f| f == "postgres") {
+        log_line(log, &format!("[db] Membuat database PostgreSQL {ident}…")).await;
+        let _ = postgres::create_database("5432", &ident).await;
+        let _ = postgres::create_user("5432", &ident, password).await;
+    }
+}
+
+async fn cleanup_partial(row: &VirtualServer, delete_user: bool) {
+    let _ = vs_run(&["remove-nginx", &row.domain], None).await;
+    if has_feature(row, "dns") {
+        let _ = vs_run(&["remove-zone", &row.domain], None).await;
+    }
+    if has_feature(row, "web") {
+        let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+    }
+    let _ = row.clone().delete().await;
+    if delete_user {
+        let _ = accounts::delete_user(&row.username, true).await;
+    }
+}
+
+pub fn create_top(domain: &str, user: &str, password: &str, desc: &str, features: &[String], ip: &str) -> bool {
+    if !valid_domain(domain) || !valid_user(user) || features.iter().any(|f| !valid_feature(f)) {
+        return false;
+    }
+    if !ip.is_empty() && !valid_ip(ip) {
+        return false;
+    }
+    let domain = domain.to_string();
+    let user = user.to_string();
+    let password = password.to_string();
+    let desc = desc.to_string();
+    let features: Vec<String> = features.to_vec();
+    let ip = ip.to_string();
+
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("create").await else {
+            return;
+        };
+        log_line(
+            &mut log,
+            &format!("[setup] Membuat virtual server {domain} untuk user {user}…"),
+        )
+        .await;
+
+        if find_row(&domain).await.is_some() {
+            log_line(&mut log, "[setup] Domain sudah ada di RustMin. Dibatalkan.").await;
+            finish_op(log).await;
+            return;
+        }
+
+        let home = format!("/home/{user}");
+        let html_dir = format!("{home}/public_html");
+
+        if accounts::find_user(&user).is_some() {
+            log_line(&mut log, "[setup] User sistem sudah ada. Dibatalkan.").await;
+            finish_op(log).await;
+            return;
+        }
+        if !accounts::create_user(&user, &domain, "/usr/sbin/nologin", true, Some(&password)).await {
+            log_line(&mut log, "[setup] GAGAL: pembuatan user sistem gagal.").await;
+            finish_op(log).await;
+            return;
+        }
+        log_line(&mut log, "[setup] User sistem dibuat.").await;
+
+        let dirs = [
+            html_dir.clone(),
+            format!("{home}/logs"),
+            format!("{home}/cgi-bin"),
+            format!("{home}/etc"),
+        ];
+        let mut dir_args: Vec<&str> = vec!["mkdirs", &user];
+        dir_args.extend(dirs.iter().map(|d| d.as_str()));
+        if !vs_run(&dir_args, None).await.0 {
+            log_line(&mut log, "[setup] GAGAL: pembuatan direktori gagal.").await;
+            let _ = accounts::delete_user(&user, true).await;
+            finish_op(log).await;
+            return;
+        }
+
+        let row = match laravel::model::create!(VirtualServer {
+            domain: domain.clone(),
+            username: user.clone(),
+            server_type: "top".to_string(),
+            parent_domain: None::<String>,
+            target_domain: None::<String>,
+            pool_id: user.clone(),
+            home: home.clone(),
+            html_dir: html_dir.clone(),
+            ip_address: ip.clone(),
+            features: features.join(" "),
+            description: desc.clone(),
+            php_version: "8.4".to_string(),
+            php_mode: "fpm".to_string(),
+            fpm_mode: "dynamic".to_string(),
+            php_ini: String::new(),
+            php_log_enabled: false,
+            ssl_enabled: false,
+            ssl_expiry: None::<String>,
+            disabled: false,
+        })
+        .await
+        {
+            Ok(row) => row,
+            Err(e) => {
+                log_line(&mut log, &format!("[setup] GAGAL: simpan database gagal: {e}")).await;
+                let _ = accounts::delete_user(&user, true).await;
+                finish_op(log).await;
+                return;
+            }
+        };
+
+        if !write_all_files(&row).await {
+            log_line(
+                &mut log,
+                "[setup] GAGAL: penulisan konfigurasi (pool/zone/nginx) gagal. Membersihkan…",
+            )
+            .await;
+            cleanup_partial(&row, true).await;
+            finish_op(log).await;
+            return;
+        }
+
+        maybe_create_databases(&mut log, &row, &features, &password).await;
+        log_line(
+            &mut log,
+            &format!("[setup] Selesai. Website: http://{domain}/ — arahkan DNS domain ke IP server ini."),
+        )
+        .await;
+        finish_op(log).await;
+    });
+
+    true
+}
+
+// ---------- sub-server, subdomain, alias ----------
+
+fn first_label(domain: &str) -> String {
+    domain.split('.').next().unwrap_or_default().to_string()
+}
+
+pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String]) -> bool {
+    if !valid_domain(domain) || features.iter().any(|f| !valid_feature(f)) {
+        return false;
+    }
+    let parent = parent.clone();
+    let domain = domain.to_string();
+    let features: Vec<String> = features.to_vec();
+
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("create").await else {
+            return;
+        };
+        log_line(
+            &mut log,
+            &format!("[setup] Membuat sub-server {domain} di bawah {}", parent.domain),
+        )
+        .await;
+        if find_row(&domain).await.is_some() {
+            log_line(&mut log, "[setup] Domain sudah ada. Dibatalkan.").await;
+            finish_op(log).await;
+            return;
+        }
+        let slug = first_label(&domain);
+        let home = format!("{}/{}", parent.home, slug);
+        let html_dir = format!("{home}/public_html");
+        let pool_id = format!("{}-{}", parent.pool_id, slug);
+
+        let dirs = [html_dir.clone(), format!("{home}/logs"), format!("{home}/cgi-bin")];
+        let mut dir_args: Vec<&str> = vec!["mkdirs", &parent.username];
+        dir_args.extend(dirs.iter().map(|d| d.as_str()));
+        if !vs_run(&dir_args, None).await.0 {
+            log_line(&mut log, "[setup] GAGAL: pembuatan direktori gagal.").await;
+            finish_op(log).await;
+            return;
+        }
+
+        let row = match laravel::model::create!(VirtualServer {
+            domain: domain.clone(),
+            username: parent.username.clone(),
+            server_type: "subserver".to_string(),
+            parent_domain: Some(parent.domain.clone()),
+            target_domain: None::<String>,
+            pool_id,
+            home,
+            html_dir,
+            ip_address: parent.ip_address.clone(),
+            features: features.join(" "),
+            description: String::new(),
+            php_version: parent.php_version.clone(),
+            php_mode: "fpm".to_string(),
+            fpm_mode: parent.fpm_mode.clone(),
+            php_ini: parent.php_ini.clone(),
+            php_log_enabled: parent.php_log_enabled,
+            ssl_enabled: false,
+            ssl_expiry: None::<String>,
+            disabled: false,
+        })
+        .await
+        {
+            Ok(row) => row,
+            Err(e) => {
+                log_line(&mut log, &format!("[setup] GAGAL: simpan database gagal: {e}")).await;
+                finish_op(log).await;
+                return;
+            }
+        };
+
+        if !write_all_files(&row).await {
+            log_line(&mut log, "[setup] GAGAL: penulisan konfigurasi gagal. Membersihkan…").await;
+            cleanup_partial(&row, false).await;
+            finish_op(log).await;
+            return;
+        }
+        log_line(&mut log, &format!("[setup] Selesai. Website: http://{domain}/")).await;
+        finish_op(log).await;
+    });
+    true
+}
+
+pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String]) -> bool {
+    if !valid_domain(domain) || domain == parent.domain || !domain.ends_with(&parent.domain) {
+        return false;
+    }
+    if features.iter().any(|f| !valid_feature(f)) {
+        return false;
+    }
+    let parent = parent.clone();
+    let domain = domain.to_string();
+    let features: Vec<String> = features.to_vec();
+
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("create").await else {
+            return;
+        };
+        log_line(
+            &mut log,
+            &format!("[setup] Membuat subdomain {domain} di bawah {}", parent.domain),
+        )
+        .await;
+        if find_row(&domain).await.is_some() {
+            log_line(&mut log, "[setup] Domain sudah ada. Dibatalkan.").await;
+            finish_op(log).await;
+            return;
+        }
+        let slug = first_label(&domain);
+        let html_dir = format!("{}/public_html/{}", parent.home, slug);
+        let pool_id = format!("{}-{}", parent.pool_id, slug);
+
+        let dir_args: Vec<&str> = vec!["mkdirs", &parent.username, &html_dir];
+        if !vs_run(&dir_args, None).await.0 {
+            log_line(&mut log, "[setup] GAGAL: pembuatan direktori gagal.").await;
+            finish_op(log).await;
+            return;
+        }
+
+        let row = match laravel::model::create!(VirtualServer {
+            domain: domain.clone(),
+            username: parent.username.clone(),
+            server_type: "subdomain".to_string(),
+            parent_domain: Some(parent.domain.clone()),
+            target_domain: None::<String>,
+            pool_id,
+            home: parent.home.clone(),
+            html_dir,
+            ip_address: parent.ip_address.clone(),
+            features: features.join(" "),
+            description: String::new(),
+            php_version: parent.php_version.clone(),
+            php_mode: "fpm".to_string(),
+            fpm_mode: parent.fpm_mode.clone(),
+            php_ini: parent.php_ini.clone(),
+            php_log_enabled: parent.php_log_enabled,
+            ssl_enabled: false,
+            ssl_expiry: None::<String>,
+            disabled: false,
+        })
+        .await
+        {
+            Ok(row) => row,
+            Err(e) => {
+                log_line(&mut log, &format!("[setup] GAGAL: simpan database gagal: {e}")).await;
+                finish_op(log).await;
+                return;
+            }
+        };
+
+        if !write_all_files(&row).await {
+            log_line(&mut log, "[setup] GAGAL: penulisan konfigurasi gagal. Membersihkan…").await;
+            cleanup_partial(&row, false).await;
+            finish_op(log).await;
+            return;
+        }
+        log_line(&mut log, &format!("[setup] Selesai. Website: http://{domain}/")).await;
+        finish_op(log).await;
+    });
+    true
+}
+
+pub async fn create_alias(target: &VirtualServer, domain: &str, mode: &str) -> bool {
+    if !valid_domain(domain) {
+        return false;
+    }
+    if find_row(domain).await.is_some() {
+        return false;
+    }
+
+    let row = match laravel::model::create!(VirtualServer {
+        domain: domain.to_string(),
+        username: target.username.clone(),
+        server_type: "alias".to_string(),
+        parent_domain: None::<String>,
+        target_domain: Some(target.domain.clone()),
+        pool_id: target.pool_id.clone(),
+        home: target.home.clone(),
+        html_dir: target.html_dir.clone(),
+        ip_address: target.ip_address.clone(),
+        features: mode.to_string(),
+        description: String::new(),
+        php_version: target.php_version.clone(),
+        php_mode: "fpm".to_string(),
+        fpm_mode: target.fpm_mode.clone(),
+        php_ini: String::new(),
+        php_log_enabled: false,
+        ssl_enabled: false,
+        ssl_expiry: None::<String>,
+        disabled: false,
+    })
+    .await
+    {
+        Ok(row) => row,
+        Err(_) => return false,
+    };
+
+    // Tambahkan alias ke server_name vhost target.
+    let content = crate::services::virtual_servers::nginx_content(&target.domain).await;
+    if content.is_empty() {
+        let _ = row.delete().await;
+        return false;
+    }
+    let updated = add_server_name(&content, domain);
+    if !vs_run(&["write-nginx", &target.domain], Some(&updated)).await.0 {
+        let _ = row.delete().await;
+        return false;
+    }
+
+    if mode == "dns" {
+        let alias_row = row.clone();
+        let _ = write_zone_row(&alias_row).await;
+    }
+    true
+}
+
+fn add_server_name(content: &str, domain: &str) -> String {
+    content
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if let Some(rest) = trimmed.strip_prefix("server_name ") {
+                if rest.contains(domain) {
+                    line.to_string()
+                } else {
+                    format!(
+                        "{}server_name {} {};",
+                        &line[..line.len() - trimmed.len()],
+                        rest.trim_end_matches(';').trim(),
+                        domain
+                    )
+                }
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+fn remove_server_name(content: &str, domain: &str) -> String {
+    content
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if let Some(rest) = trimmed.strip_prefix("server_name ") {
+                let names: Vec<&str> = rest
+                    .trim_end_matches(';')
+                    .split_whitespace()
+                    .filter(|name| *name != domain)
+                    .collect();
+                format!(
+                    "{}server_name {};",
+                    &line[..line.len() - trimmed.len()],
+                    names.join(" ")
+                )
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+// ---------- clone / rename / ip / enable / delete ----------
+
+pub fn clone_row(source: &VirtualServer, new_domain: &str, new_user: &str, password: &str, ip: &str) -> bool {
+    if !valid_domain(new_domain) || !valid_user(new_user) {
+        return false;
+    }
+    if !ip.is_empty() && !valid_ip(ip) {
+        return false;
+    }
+    let source = source.clone();
+    let new_domain = new_domain.to_string();
+    let new_user = new_user.to_string();
+    let password = password.to_string();
+    let ip = if ip.is_empty() {
+        source.ip_address.clone()
+    } else {
+        ip.to_string()
+    };
+
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("clone").await else {
+            return;
+        };
+        log_line(
+            &mut log,
+            &format!(
+                "[clone] Mengkloning {} menjadi {new_domain} (user {new_user})…",
+                source.domain
+            ),
+        )
+        .await;
+        if find_row(&new_domain).await.is_some() || accounts::find_user(&new_user).is_some() {
+            log_line(&mut log, "[clone] Domain atau user baru sudah ada. Dibatalkan.").await;
+            finish_op(log).await;
+            return;
+        }
+
+        let password = if password.is_empty() {
+            let generated = crate::services::totp::generate_secret();
+            log_line(
+                &mut log,
+                &format!("[clone] Password user baru (digenerate): {generated} — segera ganti via Ganti Password."),
+            )
+            .await;
+            generated
+        } else {
+            password
+        };
+
+        if !accounts::create_user(&new_user, &new_domain, "/usr/sbin/nologin", true, Some(&password)).await {
+            log_line(&mut log, "[clone] GAGAL: pembuatan user gagal.").await;
+            finish_op(log).await;
+            return;
+        }
+
+        let home = format!("/home/{new_user}");
+        let html_dir = format!("{home}/public_html");
+        let dirs = [
+            html_dir.clone(),
+            format!("{home}/logs"),
+            format!("{home}/cgi-bin"),
+            format!("{home}/etc"),
+        ];
+        let mut dir_args: Vec<&str> = vec!["mkdirs", &new_user];
+        dir_args.extend(dirs.iter().map(|d| d.as_str()));
+        if !vs_run(&dir_args, None).await.0 {
+            log_line(&mut log, "[clone] GAGAL: pembuatan direktori gagal.").await;
+            let _ = accounts::delete_user(&new_user, true).await;
+            finish_op(log).await;
+            return;
+        }
+
+        if !vs_run(&["copy-home", &source.html_dir, &html_dir], None).await.0 {
+            log_line(&mut log, "[clone] GAGAL: penyalinan isi website gagal.").await;
+            let _ = accounts::delete_user(&new_user, true).await;
+            finish_op(log).await;
+            return;
+        }
+        let row = match laravel::model::create!(VirtualServer {
+            domain: new_domain.clone(),
+            username: new_user.clone(),
+            server_type: "top".to_string(),
+            parent_domain: None::<String>,
+            target_domain: None::<String>,
+            pool_id: new_user.clone(),
+            home: home.clone(),
+            html_dir: html_dir.clone(),
+            ip_address: ip.clone(),
+            features: source.features.clone(),
+            description: source.description.clone(),
+            php_version: source.php_version.clone(),
+            php_mode: "fpm".to_string(),
+            fpm_mode: source.fpm_mode.clone(),
+            php_ini: source.php_ini.clone(),
+            php_log_enabled: source.php_log_enabled,
+            ssl_enabled: false,
+            ssl_expiry: None::<String>,
+            disabled: false,
+        })
+        .await
+        {
+            Ok(row) => row,
+            Err(e) => {
+                log_line(&mut log, &format!("[clone] GAGAL: simpan database gagal: {e}")).await;
+                let _ = accounts::delete_user(&new_user, true).await;
+                finish_op(log).await;
+                return;
+            }
+        };
+
+        if !write_all_files(&row).await {
+            log_line(&mut log, "[clone] GAGAL: penulisan konfigurasi gagal. Membersihkan…").await;
+            cleanup_partial(&row, true).await;
+            finish_op(log).await;
+            return;
+        }
+        log_line(
+            &mut log,
+            "[clone] Catatan: database dan sertifikat SSL tidak ikut disalin — buat sesudah ini bila perlu.",
+        )
+        .await;
+        log_line(&mut log, &format!("[clone] Selesai. Website: http://{new_domain}/")).await;
+        finish_op(log).await;
+    });
+    true
+}
+
+pub async fn rename(row: &VirtualServer, new_domain: &str) -> bool {
+    if !valid_domain(new_domain) || find_row(new_domain).await.is_some() {
+        return false;
+    }
+    let old_domain = row.domain.clone();
+
+    if row.server_type == "alias" {
+        let Some(target_domain) = row.target_domain.clone() else {
+            return false;
+        };
+        let content = crate::services::virtual_servers::nginx_content(&target_domain).await;
+        if content.is_empty() {
+            return false;
+        }
+        let updated = add_server_name(&remove_server_name(&content, &old_domain), new_domain);
+        if !vs_run(&["write-nginx", &target_domain], Some(&updated)).await.0 {
+            return false;
+        }
+    } else {
+        if has_feature(row, "web") {
+            let content = crate::services::virtual_servers::nginx_content(&old_domain).await;
+            if content.is_empty() {
+                return false;
+            }
+            let updated = content.replace(&old_domain, new_domain);
+            if !vs_run(&["write-nginx", new_domain], Some(&updated)).await.0 {
+                return false;
+            }
+            let _ = vs_run(&["remove-nginx", &old_domain], None).await;
+        }
+        if has_feature(row, "dns") {
+            let (zone_ok, zone) = vs_run(&["read-zone", &old_domain], None).await;
+            if zone_ok {
+                let updated = bump_serial(&zone.replace(&old_domain, new_domain));
+                if vs_run(&["write-zone", new_domain], Some(&updated)).await.0 {
+                    let _ = vs_run(&["remove-zone", &old_domain], None).await;
+                }
+            }
+        }
+        let _ = vs_run(
+            &[
+                "mv-path",
+                &format!("/etc/ssl/rustmin/{old_domain}"),
+                &format!("/etc/ssl/rustmin/{new_domain}"),
+            ],
+            None,
+        )
+        .await;
+    }
+
+    let mut row = row.clone();
+    laravel::model::update!(row {
+        domain: new_domain.to_string()
+    })
+    .await
+    .is_ok()
+}
+
+pub async fn set_ip(row: &VirtualServer, ip: &str) -> bool {
+    let new_ip = if ip == "default" {
+        String::new()
+    } else if valid_ip(ip) {
+        ip.to_string()
+    } else {
+        return false;
+    };
+
+    let mut updated = row.clone();
+    if has_feature(row, "dns") && row.server_type != "alias" {
+        let (zone_ok, zone) = vs_run(&["read-zone", &row.domain], None).await;
+        if zone_ok {
+            let target_ip = if new_ip.is_empty() {
+                primary_ipv4()
+            } else {
+                new_ip.clone()
+            };
+            let zoned = bump_serial(&replace_zone_a_values(&zone, &target_ip, &row.domain));
+            if !vs_run(&["write-zone", &row.domain], Some(&zoned)).await.0 {
+                return false;
+            }
+        }
+    }
+    if has_feature(row, "web") && row.server_type != "alias" {
+        let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+        if !content.is_empty() {
+            let updated_content = replace_listen_ip(&content, &new_ip);
+            if !vs_run(&["write-nginx", &row.domain], Some(&updated_content)).await.0 {
+                return false;
+            }
+        }
+    }
+    laravel::model::update!(updated { ip_address: new_ip }).await.is_ok()
+}
+
+fn replace_zone_a_values(zone: &str, ip: &str, domain: &str) -> String {
+    zone.lines()
+        .map(|line| {
+            let tokens: Vec<&str> = line.split_whitespace().collect();
+            if tokens.len() >= 5 && tokens[2] == "IN" && tokens[3] == "A" {
+                let name = tokens[0].trim_end_matches('.');
+                if name == domain || name == "www" || name == format!("www.{domain}") {
+                    let mut parts = tokens.clone();
+                    parts[4] = ip;
+                    return parts.join(" ");
+                }
+            }
+            line.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+fn replace_listen_ip(content: &str, ip: &str) -> String {
+    content
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if let Some(rest) = trimmed.strip_prefix("listen ") {
+                let indent = &line[..line.len() - trimmed.len()];
+                let value = rest.trim().trim_end_matches(';');
+                let value = if ip.is_empty() {
+                    // "<ip>:80" -> "80", "<ip>:443 ..." -> "443 ..."
+                    match value.split_once(':') {
+                        Some((_, tail)) => tail.to_string(),
+                        None => value.to_string(),
+                    }
+                } else {
+                    match value.split_once(':') {
+                        Some((_, tail)) => format!("{ip}:{tail}"),
+                        None => format!("{ip}:{value}"),
+                    }
+                };
+                format!("{indent}listen {value};")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+pub async fn set_disabled(row: &VirtualServer, disabled: bool) -> bool {
+    if row.server_type == "alias" {
+        let Some(target_domain) = row.target_domain.clone() else {
+            return false;
+        };
+        let content = crate::services::virtual_servers::nginx_content(&target_domain).await;
+        if content.is_empty() {
+            return false;
+        }
+        let updated = if disabled {
+            remove_server_name(&content, &row.domain)
+        } else {
+            add_server_name(&content, &row.domain)
+        };
+        if !vs_run(&["write-nginx", &target_domain], Some(&updated)).await.0 {
+            return false;
+        }
+    } else if has_feature(row, "web") {
+        let state = if disabled { "disable" } else { "enable" };
+        if !vs_run(&["toggle-nginx", &row.domain, state], None).await.0 {
+            return false;
+        }
+    }
+
+    let mut row = row.clone();
+    laravel::model::update!(row { disabled: disabled }).await.is_ok()
+}
+
+pub fn delete_row(row: &VirtualServer) -> bool {
+    let row = row.clone();
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("delete").await else {
+            return;
+        };
+        log_line(&mut log, &format!("[delete] Menghapus virtual server {}…", row.domain)).await;
+
+        match row.server_type.as_str() {
+            "alias" => {
+                if let Some(target) = &row.target_domain {
+                    let content = crate::services::virtual_servers::nginx_content(target).await;
+                    if !content.is_empty() {
+                        let updated = remove_server_name(&content, &row.domain);
+                        let _ = vs_run(&["write-nginx", target], Some(&updated)).await;
+                    }
+                }
+                if has_feature(&row, "dns") {
+                    let _ = vs_run(&["remove-zone", &row.domain], None).await;
+                }
+            }
+            "subdomain" => {
+                let _ = vs_run(&["remove-nginx", &row.domain], None).await;
+                if has_feature(&row, "web") {
+                    let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+                }
+                if has_feature(&row, "dns") {
+                    let _ = vs_run(&["remove-zone", &row.domain], None).await;
+                }
+                let _ = vs_run(&["remove-path", &row.html_dir], None).await;
+            }
+            "subserver" => {
+                let _ = vs_run(&["remove-nginx", &row.domain], None).await;
+                if has_feature(&row, "web") {
+                    let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+                }
+                if has_feature(&row, "dns") {
+                    let _ = vs_run(&["remove-zone", &row.domain], None).await;
+                }
+                let _ = vs_run(&["remove-path", &row.home], None).await;
+            }
+            _ => {
+                cleanup_partial(&row, true).await;
+            }
+        }
+
+        let _ = vs_run(&["ssl-remove", &row.domain], None).await;
+        let _ = row.delete().await;
+        log_line(&mut log, "[delete] Selesai.").await;
+        finish_op(log).await;
+    });
+    true
+}
+
+// ---------- sertifikat SSL native ----------
+
+async fn cert_expiry(domain: &str) -> String {
+    let cert = format!("/etc/ssl/rustmin/{domain}/ssl.cert");
+    let output = Command::new("openssl")
+        .args(["x509", "-noout", "-enddate", "-in", &cert])
+        .output()
+        .await;
+    match output {
+        Ok(out) => String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .strip_prefix("notAfter=")
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        Err(_) => String::new(),
+    }
+}
+
+async fn enable_ssl(row: &VirtualServer) -> bool {
+    let expiry = cert_expiry(&row.domain).await;
+    let mut updated = row.clone();
+    updated.ssl_enabled = true;
+    updated.ssl_expiry = if expiry.is_empty() { None } else { Some(expiry) };
+    if has_feature(row, "web") && !write_nginx(&updated).await {
+        return false;
+    }
+    laravel::model::update!(updated {
+        ssl_enabled: true,
+        ssl_expiry: updated.ssl_expiry.clone()
+    })
+    .await
+    .is_ok()
+}
+
+pub async fn install_cert(row: &VirtualServer, cert: &str, key: &str, chain: &str) -> bool {
+    let mut payload = format!("{cert}\n===KEY===\n{key}");
+    if !chain.trim().is_empty() {
+        payload.push_str(&format!("\n===CHAIN===\n{chain}"));
+    }
+    if !vs_run(&["ssl-write", &row.domain], Some(&payload)).await.0 {
+        return false;
+    }
+    enable_ssl(row).await
+}
+
+pub async fn install_cert_paths(row: &VirtualServer, cert_path: &str, key_path: &str, chain_path: &str) -> bool {
+    let cert = if cert_path.is_empty() {
+        String::new()
+    } else {
+        vs_run(&["cat-file", cert_path], None).await.1
+    };
+    let key = if key_path.is_empty() {
+        String::new()
+    } else {
+        vs_run(&["cat-file", key_path], None).await.1
+    };
+    let chain = if chain_path.is_empty() {
+        String::new()
+    } else {
+        vs_run(&["cat-file", chain_path], None).await.1
+    };
+    if cert.is_empty() || key.is_empty() {
+        return false;
+    }
+    install_cert(row, &cert, &key, &chain).await
+}
+
+pub async fn self_signed(row: &VirtualServer, fields: &CertFields) -> bool {
+    let cn = if fields.cn.trim().is_empty() {
+        row.domain.clone()
+    } else {
+        fields.cn.trim().to_string()
+    };
+    let sans = if row.server_type == "subdomain" {
+        row.domain.clone()
+    } else {
+        format!("DNS:{},DNS:www.{}", row.domain, row.domain)
+    };
+    let sans = if row.server_type == "subdomain" {
+        format!("DNS:{}", row.domain)
+    } else {
+        sans
+    };
+    let ok = vs_run(
+        &[
+            "ssl-selfsigned",
+            &row.domain,
+            &cn,
+            &fields.org,
+            &fields.unit,
+            &fields.country,
+            &fields.state,
+            &fields.locality,
+            &fields.email,
+            &sans,
+        ],
+        None,
+    )
+    .await
+    .0;
+    ok && enable_ssl(row).await
+}
+
+pub async fn generate_csr(row: &VirtualServer, fields: &CertFields) -> bool {
+    let cn = if fields.cn.trim().is_empty() {
+        row.domain.clone()
+    } else {
+        fields.cn.trim().to_string()
+    };
+    let sans = if row.server_type == "subdomain" {
+        format!("DNS:{}", row.domain)
+    } else {
+        format!("DNS:{},DNS:www.{}", row.domain, row.domain)
+    };
+    vs_run(
+        &[
+            "ssl-csr",
+            &row.domain,
+            &cn,
+            &fields.org,
+            &fields.unit,
+            &fields.country,
+            &fields.state,
+            &fields.locality,
+            &fields.email,
+            &sans,
+        ],
+        None,
+    )
+    .await
+    .0
+}
+
+pub fn start_letsencrypt(row: &VirtualServer) -> bool {
+    if row.server_type == "alias" {
+        return false;
+    }
+    let row = row.clone();
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("letsencrypt").await else {
+            return;
+        };
+        let email_domain = row.parent_domain.clone().unwrap_or_else(|| row.domain.clone());
+        let email = format!("webmaster@{email_domain}");
+        let mut sans: Vec<String> = vec![row.domain.clone()];
+        if row.server_type != "subdomain" {
+            sans.push(format!("www.{}", row.domain));
+        }
+        log_line(
+            &mut log,
+            &format!("[acme] Meminta sertifikat Lets Encrypt untuk {}…", sans.join(", ")),
+        )
+        .await;
+        let mut args: Vec<&str> = vec!["ssl-certbot", &row.domain, &row.username, &email];
+        args.extend(sans.iter().map(|s| s.as_str()));
+        let (ok, out) = vs_run(&args, None).await;
+        if !out.trim().is_empty() {
+            log_line(&mut log, &out).await;
+        }
+        if !ok {
+            log_line(
+                &mut log,
+                "[acme] GAGAL: certbot gagal. Pastikan domain sudah mengarah ke server ini dan port 80 terbuka.",
+            )
+            .await;
+            finish_op(log).await;
+            return;
+        }
+        if enable_ssl(&row).await {
+            log_line(&mut log, "[acme] Selesai. Sertifikat terpasang dan website SSL aktif.").await;
+        } else {
+            log_line(
+                &mut log,
+                "[acme] Sertifikat didapat, tetapi aktivasi SSL di nginx gagal.",
+            )
+            .await;
+        }
+        finish_op(log).await;
+    });
+    true
+}
+
+// ---------- DNS native (zone file) ----------
+
+pub fn parse_zone_records(content: &str) -> Vec<DnsRecord> {
+    let mut records = Vec::new();
+    let lines: Vec<&str> = content.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i].trim();
+        i += 1;
+        if line.is_empty() || line.starts_with(';') || line.starts_with('$') {
+            continue;
+        }
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let Some(in_pos) = tokens.iter().position(|t| *t == "IN") else {
+            continue;
+        };
+        if in_pos + 1 >= tokens.len() {
+            continue;
+        }
+        let name = tokens[0].trim_end_matches('.').to_string();
+        let record_type = tokens[in_pos + 1].to_uppercase();
+        let mut value_tokens: Vec<&str> = tokens[in_pos + 2..].to_vec();
+        if record_type == "SOA" {
+            // Kumpulkan baris lanjutan sampai ")" untuk nilai lengkap.
+            while i < lines.len() {
+                let cont: Vec<&str> = lines[i].split_whitespace().collect();
+                i += 1;
+                let done = cont.contains(&")");
+                value_tokens.extend(cont.iter().filter(|t| **t != "(" && **t != ")"));
+                if done {
+                    break;
+                }
+            }
+        }
+        records.push(DnsRecord {
+            name,
+            record_type,
+            value: value_tokens.join(" "),
+        });
+    }
+    records
+}
+
+async fn read_zone(domain: &str) -> Option<String> {
+    let (ok, out) = vs_run(&["read-zone", domain], None).await;
+    ok.then_some(out)
+}
+
+pub async fn dns_records(row: &VirtualServer) -> Vec<DnsRecord> {
+    match read_zone(&row.domain).await {
+        Some(content) => parse_zone_records(&content),
+        None => Vec::new(),
+    }
+}
+
+pub async fn dns_add(row: &VirtualServer, name: &str, record_type: &str, value: &str, ttl: u32) -> bool {
+    let Some(content) = read_zone(&row.domain).await else {
+        return false;
+    };
+    let name = if name == "@" {
+        row.domain.clone()
+    } else {
+        name.to_string()
+    };
+    let mut updated = bump_serial(&content);
+    if !updated.ends_with('\n') {
+        updated.push('\n');
+    }
+    updated.push_str(&format!("{} {} IN {} {}\n", name, ttl, record_type, value));
+    vs_run(&["write-zone", &row.domain], Some(&updated)).await.0
+}
+
+pub async fn dns_remove(row: &VirtualServer, name: &str, record_type: &str, value: &str) -> bool {
+    let Some(content) = read_zone(&row.domain).await else {
+        return false;
+    };
+    let target_name = name.trim_end_matches('.');
+    let kept: Vec<String> = content
+        .lines()
+        .filter(|line| {
+            let tokens: Vec<&str> = line.split_whitespace().collect();
+            let Some(in_pos) = tokens.iter().position(|t| *t == "IN") else {
+                return true;
+            };
+            if in_pos + 1 >= tokens.len() {
+                return true;
+            }
+            let rec_name = tokens[0].trim_end_matches('.');
+            let rec_type = tokens[in_pos + 1].to_uppercase();
+            let rec_value = tokens[in_pos + 2..].join(" ");
+            let name_match = rec_name == target_name;
+            let type_match = rec_type == record_type;
+            let value_match = value.trim().is_empty() || rec_value == value.trim();
+            !(name_match && type_match && value_match)
+        })
+        .map(str::to_string)
+        .collect();
+    let updated = bump_serial(&(kept.join("\n") + "\n"));
+    vs_run(&["write-zone", &row.domain], Some(&updated)).await.0
+}
+
+pub async fn dns_option(row: &VirtualServer, option: &str, enabled: bool) -> bool {
+    let Some(content) = read_zone(&row.domain).await else {
+        return false;
+    };
+    let records = parse_zone_records(&content);
+    let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+
+    let matches_option = |record: &DnsRecord| match option {
+        "spf" => record.name == row.domain && record.record_type == "TXT" && record.value.contains("v=spf1"),
+        "dmarc" => record.name.contains("_dmarc") && record.record_type == "TXT",
+        _ => false,
+    };
+    let remove_names: Vec<String> = records
+        .iter()
+        .filter(|r| matches_option(r))
+        .map(|r| format!("{} {}", r.name, r.record_type))
+        .collect();
+
+    lines.retain(|line| {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let Some(in_pos) = tokens.iter().position(|t| *t == "IN") else {
+            return true;
+        };
+        if in_pos + 1 >= tokens.len() {
+            return true;
+        }
+        let key = format!(
+            "{} {}",
+            tokens[0].trim_end_matches('.'),
+            tokens[in_pos + 1].to_uppercase()
+        );
+        !remove_names.contains(&key)
+    });
+
+    if enabled {
+        let line = match option {
+            "spf" => format!("{} 3600 IN TXT \"v=spf1 mx -all\"", row.domain),
+            "dmarc" => "_dmarc 3600 IN TXT \"v=DMARC1; p=none;\"".to_string(),
+            _ => return false,
+        };
+        lines.push(line);
+    }
+
+    let updated = bump_serial(&(lines.join("\n") + "\n"));
+    vs_run(&["write-zone", &row.domain], Some(&updated)).await.0
+}
+
+// ---------- web (proxy/redirects) + PHP native ----------
+
+fn insert_block(content: &str, block: &str) -> String {
+    match content.rfind("\n}") {
+        Some(idx) => format!("{}{}\n{}", &content[..idx], block, &content[idx..]),
+        None => format!("{content}\n{block}\n"),
+    }
+}
+
+pub async fn web_proxy(row: &VirtualServer, url: &str) -> bool {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    if content.is_empty() {
+        return false;
+    }
+    let inner = if url.is_empty() {
+        "\t\ttry_files $uri $uri/ =404;\n".to_string()
+    } else {
+        format!(
+            "\t\tproxy_pass {};\n\t\tproxy_http_version 1.1;\n\t\tproxy_set_header Host $host;\n\t\tproxy_set_header X-Real-IP $remote_addr;\n\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n\t\tproxy_set_header X-Forwarded-Proto $scheme;\n",
+            url.trim_end_matches('/')
+        )
+    };
+    let Some(start) = content.find("location / {") else {
+        return false;
+    };
+    let block_start = content[start..].find('{').map(|o| start + o + 1).unwrap_or(start);
+    let mut depth = 1i32;
+    let mut idx = block_start;
+    let bytes = content.as_bytes();
+    while idx < bytes.len() && depth > 0 {
+        match bytes[idx] {
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        idx += 1;
+    }
+    if depth != 0 {
+        return false;
+    }
+    let updated = format!("{}\n{}{}", &content[..block_start], inner, &content[idx - 1..]);
+    vs_run(&["write-nginx", &row.domain], Some(&updated)).await.0
+}
+
+pub async fn php_version(row: &VirtualServer, version: &str) -> bool {
+    let mut updated = row.clone();
+    updated.php_version = version.to_string();
+    if has_feature(row, "web") {
+        if !write_pool(&updated).await {
+            return false;
+        }
+        let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+        if !content.is_empty() {
+            let old_socket = socket_path(&row.php_version, &row.pool_id);
+            let new_socket = socket_path(version, &row.pool_id);
+            let updated_content = content.replace(&old_socket, &new_socket);
+            if !vs_run(&["write-nginx", &row.domain], Some(&updated_content)).await.0 {
+                return false;
+            }
+        }
+        let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+    }
+    laravel::model::update!(updated {
+        php_version: version.to_string()
+    })
+    .await
+    .is_ok()
+}
+
+pub async fn php_mode(row: &VirtualServer, mode: &str, fpm_mode: &str) -> bool {
+    if mode != "fpm" {
+        return false;
+    }
+    let mut updated = row.clone();
+    updated.fpm_mode = fpm_mode.to_string();
+    if has_feature(row, "web") && !write_pool(&updated).await {
+        return false;
+    }
+    laravel::model::update!(updated {
+        php_mode: mode.to_string(),
+        fpm_mode: fpm_mode.to_string()
+    })
+    .await
+    .is_ok()
+}
+
+pub async fn php_log(row: &VirtualServer, enabled: bool) -> bool {
+    let mut updated = row.clone();
+    updated.php_log_enabled = enabled;
+    if has_feature(row, "web") && !write_pool(&updated).await {
+        return false;
+    }
+    laravel::model::update!(updated {
+        php_log_enabled: enabled
+    })
+    .await
+    .is_ok()
+}
+
+pub fn php_ini_map(row: &VirtualServer) -> Vec<(String, String)> {
+    row.php_ini
+        .lines()
+        .filter_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            Some((key.trim().to_string(), value.trim().to_string()))
+        })
+        .collect()
+}
+
+pub async fn php_ini_set(row: &VirtualServer, directive: &str, value: &str) -> bool {
+    let mut pairs = php_ini_map(row);
+    pairs.retain(|(key, _)| key != directive);
+    if !value.is_empty() {
+        pairs.push((directive.to_string(), value.to_string()));
+    }
+    let new_ini = pairs
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let mut updated = row.clone();
+    updated.php_ini = new_ini.clone();
+    if has_feature(row, "web") && !write_pool(&updated).await {
+        return false;
+    }
+    laravel::model::update!(updated { php_ini: new_ini }).await.is_ok()
+}
+
+pub async fn redirects(row: &VirtualServer) -> Vec<RedirectInfo> {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let mut result = Vec::new();
+    for line in content.lines() {
+        if let Some(path) = line.split("# rustmin-redirect-start").nth(1) {
+            let path = path.trim().to_string();
+            let dest = content
+                .lines()
+                .find(|l| l.contains("return 301 ") && l.contains(&path))
+                .map(|l| {
+                    l.split("return 301 ")
+                        .nth(1)
+                        .unwrap_or_default()
+                        .trim()
+                        .trim_end_matches(';')
+                        .trim()
+                        .to_string()
+                })
+                .unwrap_or_default();
+            result.push(RedirectInfo {
+                path,
+                dest,
+                raw: String::new(),
+            });
+        }
+    }
+    result
+}
+
+pub async fn redirect_create(row: &VirtualServer, path: &str, dest: &str, exact: bool) -> bool {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    if content.is_empty() {
+        return false;
+    }
+    let location = if exact { "=" } else { "" };
+    let block = format!(
+        "\n\t# rustmin-redirect-start {path}\n\tlocation {location} {path} {{ return 301 {dest}; }}\n\t# rustmin-redirect-end"
+    );
+    let updated = insert_block(&content, &block);
+    vs_run(&["write-nginx", &row.domain], Some(&updated)).await.0
+}
+
+pub async fn redirect_delete(row: &VirtualServer, path: &str) -> bool {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    if content.is_empty() {
+        return false;
+    }
+    let cleaned = remove_block_for_path(&content, "redirect", path);
+    vs_run(&["write-nginx", &row.domain], Some(&cleaned)).await.0
+}
+
+fn remove_block_for_path(content: &str, kind: &str, path: &str) -> String {
+    let start_marker = format!("# rustmin-{kind}-start {path}");
+    let end_marker = format!("# rustmin-{kind}-end");
+    let mut out: Vec<&str> = Vec::new();
+    let mut skipping = false;
+    for line in content.lines() {
+        if line.contains(&start_marker) {
+            skipping = true;
+            continue;
+        }
+        if skipping {
+            if line.contains(&end_marker) {
+                skipping = false;
+            }
+            continue;
+        }
+        out.push(line);
+    }
+    out.join("\n") + "\n"
+}
+
+pub async fn proxies_list(row: &VirtualServer) -> Vec<ProxyInfo> {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let mut result = Vec::new();
+    for line in content.lines() {
+        if let Some(path) = line.split("# rustmin-proxy-start").nth(1) {
+            let path = path.trim().to_string();
+            let url = content
+                .lines()
+                .find(|l| l.contains("proxy_pass ") && l.contains(&path))
+                .map(|l| {
+                    l.split("proxy_pass ")
+                        .nth(1)
+                        .unwrap_or_default()
+                        .trim()
+                        .trim_end_matches(';')
+                        .trim()
+                        .to_string()
+                })
+                .unwrap_or_default();
+            result.push(ProxyInfo {
+                path,
+                url,
+                raw: String::new(),
+            });
+        }
+    }
+    result
+}
+
+pub async fn proxy_create(row: &VirtualServer, path: &str, url: &str) -> bool {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    if content.is_empty() {
+        return false;
+    }
+    let block = format!(
+        "\n\t# rustmin-proxy-start {path}\n\tlocation {path} {{ proxy_pass {}; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }}\n\t# rustmin-proxy-end",
+        url.trim_end_matches('/')
+    );
+    let updated = insert_block(&content, &block);
+    vs_run(&["write-nginx", &row.domain], Some(&updated)).await.0
+}
+
+pub async fn proxy_delete(row: &VirtualServer, path: &str) -> bool {
+    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    if content.is_empty() {
+        return false;
+    }
+    let cleaned = remove_block_for_path(&content, "proxy", path);
+    vs_run(&["write-nginx", &row.domain], Some(&cleaned)).await.0
+}
+
+// ---------- web apps native (WordPress) ----------
+
+pub async fn installed_scripts(row: &VirtualServer) -> Vec<InstalledScript> {
+    let (_, out) = vs_run(&["ls-home", &row.username, "public_html"], None).await;
+    let mut result = Vec::new();
+    for path in out.lines() {
+        let path = path.trim();
+        if path.is_empty() {
+            continue;
+        }
+        let rel_dir = match path.rsplit_once('/') {
+            Some((dir, _)) => dir.trim_start_matches(&format!("/home/{}/", row.username)),
+            None => continue,
+        };
+        let version_rel = if rel_dir.is_empty() || rel_dir == "." {
+            "public_html/wp-includes/version.php".to_string()
+        } else {
+            format!("{rel_dir}/wp-includes/version.php")
+        };
+        let (_, version_content) = vs_run(&["read-home", &row.username, &version_rel], None).await;
+        let version = version_content
+            .lines()
+            .find_map(|line| {
+                let marker = "$wp_version = '";
+                let start = line.find(marker)? + marker.len();
+                let rest = &line[start..];
+                Some(rest.split('\'').next().unwrap_or_default().to_string())
+            })
+            .unwrap_or_default();
+        result.push(InstalledScript {
+            script_type: "wordpress".to_string(),
+            name: "WordPress".to_string(),
+            version,
+            path: if rel_dir.is_empty() || rel_dir == "." {
+                "/".to_string()
+            } else {
+                format!(
+                    "/{}",
+                    rel_dir
+                        .strip_prefix("public_html")
+                        .unwrap_or(rel_dir)
+                        .trim_start_matches('/')
+                )
+            },
+            raw: path.to_string(),
+        });
+    }
+    result
+}
+
+pub fn start_script(
+    row: &VirtualServer,
+    script_type: &str,
+    path: &str,
+    db_type: &str,
+    db_name: &str,
+    new_db: bool,
+) -> bool {
+    let row = row.clone();
+    let script_type = script_type.to_string();
+    let path = path.to_string();
+    let db_type = db_type.to_string();
+    let db_name = db_name.to_string();
+    let _ = new_db;
+
+    laravel::task::spawn(async move {
+        let Some(mut log) = begin_op("script").await else {
+            return;
+        };
+        if script_type != "wordpress" {
+            log_line(
+                &mut log,
+                &format!(
+                    "[script] Jenis aplikasi {script_type} belum didukung installer native. Saat ini hanya wordpress."
+                ),
+            )
+            .await;
+            finish_op(log).await;
+            return;
+        }
+
+        let dbname = sanitize_ident(if db_name.trim().is_empty() {
+            &row.username
+        } else {
+            &db_name
+        });
+        let dbuser = sanitize_ident(&row.username);
+        let dbpass = crate::services::totp::generate_secret();
+
+        log_line(&mut log, &format!("[script] Menyiapkan database {dbname}…")).await;
+        if db_type == "postgres" {
+            if !postgres::create_database("5432", &dbname).await {
+                log_line(&mut log, "[script] GAGAL: pembuatan database PostgreSQL gagal.").await;
+                finish_op(log).await;
+                return;
+            }
+            let _ = postgres::create_user("5432", &dbuser, &dbpass).await;
+        } else {
+            if !mysql::create_database(&dbname, "utf8mb4", "utf8mb4_general_ci").await {
+                log_line(&mut log, "[script] GAGAL: pembuatan database MariaDB gagal.").await;
+                finish_op(log).await;
+                return;
+            }
+            let privs = mysql::PRIVILEGES.join(",");
+            let _ = mysql::create_user(&dbname, "localhost", &dbpass, &privs).await;
+        }
+
+        let target = if path == "/" {
+            row.html_dir.clone()
+        } else {
+            format!("{}{}", row.html_dir, path.trim_end_matches('/'))
+        };
+        log_line(&mut log, &format!("[script] Menginstall WordPress ke {target}…")).await;
+        let (ok, out) = {
+            let payload = format!("{dbpass}\n");
+            let mut cmd = Command::new("sudo");
+            cmd.arg("-n")
+                .arg(VS_HELPER)
+                .arg("wp-install")
+                .arg(&row.username)
+                .arg(&target)
+                .arg(&dbname)
+                .arg(&dbuser);
+            cmd.stdin(std::process::Stdio::piped());
+            cmd.stdout(std::process::Stdio::piped());
+            cmd.stderr(std::process::Stdio::piped());
+            match cmd.spawn() {
+                Ok(mut child) => {
+                    if let Some(mut stdin) = child.stdin.take() {
+                        let _ = stdin.write_all(payload.as_bytes()).await;
+                    }
+                    match child.wait_with_output().await {
+                        Ok(output) => (
+                            output.status.success(),
+                            String::from_utf8_lossy(&output.stdout).to_string(),
+                        ),
+                        Err(_) => (false, String::new()),
+                    }
+                }
+                Err(_) => (false, String::new()),
+            }
+        };
+        if !out.trim().is_empty() {
+            log_line(&mut log, &out).await;
+        }
+        if ok {
+            log_line(
+                &mut log,
+                "[script] Selesai. Buka situsnya untuk menyelesaikan instalasi WordPress.",
+            )
+            .await;
+        } else {
+            log_line(&mut log, "[script] GAGAL: instalasi WordPress gagal.").await;
+        }
+        finish_op(log).await;
+    });
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_zone_records, remove_block_for_path, zone_template};
+
+    #[test]
+    fn parses_zone_records() {
+        let zone = zone_template("example.com", "192.0.2.10", true);
+        let records = parse_zone_records(&zone);
+        assert!(records.iter().any(|r| r.record_type == "SOA"));
+        assert!(records.iter().any(|r| r.record_type == "A" && r.value == "192.0.2.10"));
+        assert!(records.iter().any(|r| r.record_type == "MX"));
+        assert!(
+            records
+                .iter()
+                .any(|r| r.record_type == "TXT" && r.value.contains("v=spf1"))
+        );
+    }
+
+    #[test]
+    fn removes_only_the_matching_marker_block() {
+        let content = "server {\n\t# rustmin-redirect-start /old\n\tlocation = /old { return 301 https://example.com/new; }\n\t# rustmin-redirect-end\n\tlocation / { try_files $uri =404; }\n}\n";
+        let cleaned = remove_block_for_path(content, "redirect", "/old");
+        assert!(!cleaned.contains("return 301"));
+        assert!(cleaned.contains("try_files"));
+    }
+}

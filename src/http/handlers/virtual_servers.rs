@@ -91,9 +91,16 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
         }
     };
 
+    let native_names = vs::native_domains().await;
+    let mut all_domains = native_names.clone();
+    for name in &domains.names {
+        if !all_domains.contains(name) {
+            all_domains.push(name.clone());
+        }
+    }
     let selected = match &requested {
-        Some(domain) if domains.names.contains(domain) => domain.clone(),
-        _ => domains.names.first().cloned().unwrap_or_default(),
+        Some(domain) if all_domains.contains(domain) => domain.clone(),
+        _ => all_domains.first().cloned().unwrap_or_default(),
     };
 
     let disk_usage = match &info {
@@ -107,8 +114,8 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
         props! {
             user => actor(&session),
             hostname => system::hostname(),
-            domains => domains.names,
-            domainsAvailable => domains.available,
+            domains => all_domains,
+            domainsAvailable => domains.available || !native_names.is_empty(),
             selected,
             info,
             features,
