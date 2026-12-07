@@ -1,0 +1,32 @@
+#!/bin/bash
+set -uo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+pkg="${1:-}"
+[[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*$ ]] || { echo "nama paket tidak valid: $pkg" >&2; exit 1; }
+
+exec 9>/var/lock/rustmin-apt.lock
+if ! flock -n 9; then
+  echo "operasi apt lain sedang berjalan" >&2
+  exit 1
+fi
+
+echo "=== Memasang paket: $pkg ==="
+
+# Caddy tidak tersedia di repository Ubuntu standar; gunakan repository
+# resmi Caddy (Cloudsmith) lalu pasang dari sana.
+if [[ "$pkg" == caddy ]]; then
+  echo "=== Menambahkan repository resmi Caddy ==="
+  apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gnupg || exit 1
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg || exit 1
+  echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" > /etc/apt/sources.list.d/caddy-stable.list || exit 1
+  apt-get update --allow-releaseinfo-change || exit 1
+  apt-get install -y caddy || exit 1
+  # Jangan sampai bentrok port 80/443 dengan nginx yang sedang berjalan;
+  # layanan bisa diaktifkan kapan saja dari halaman Layanan.
+  systemctl disable --now caddy >/dev/null 2>&1 || true
+  echo "Caddy terpasang dan layanannya dimatikan (aktifkan dari halaman Layanan bila perlu)."
+  exit 0
+fi
+
+apt-get install -y "$pkg"
