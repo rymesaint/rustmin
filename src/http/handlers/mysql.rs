@@ -22,12 +22,8 @@ fn session_user(session: &Session) -> String {
 }
 
 pub async fn show(session: Session) -> Page {
-    let (databases, users, binlog, connection) = tokio::join!(
-        mysql::databases(),
-        mysql::users(),
-        mysql::binlog(),
-        mysql::connection(),
-    );
+    let (databases, users, binlog, connection) =
+        tokio::join!(mysql::databases(), mysql::users(), mysql::binlog(), mysql::connection(),);
 
     inertia::render(
         "MysqlDatabases",
@@ -46,15 +42,12 @@ pub async fn show(session: Session) -> Page {
 pub async fn show_tables(session: Session, Query(filters): Query<MysqlFilters>) -> Page {
     let requested = filters.db.clone().filter(|db| mysql::valid_ident(db));
 
-    let (databases, fetched) = tokio::join!(
-        mysql::databases(),
-        async {
-            match &requested {
-                Some(db) => mysql::tables(db).await,
-                None => Vec::new(),
-            }
-        },
-    );
+    let (databases, fetched) = tokio::join!(mysql::databases(), async {
+        match &requested {
+            Some(db) => mysql::tables(db).await,
+            None => Vec::new(),
+        }
+    },);
 
     let selected_db = requested.filter(|db| databases.iter().any(|entry| &entry.name == db));
     let tables = if selected_db.is_some() { fetched } else { Vec::new() };
@@ -74,22 +67,20 @@ pub async fn show_tables(session: Session, Query(filters): Query<MysqlFilters>) 
 pub async fn show_data(session: Session, Query(filters): Query<MysqlFilters>) -> Page {
     let requested = filters.db.clone().filter(|db| mysql::valid_ident(db));
 
-    let (databases, fetched) = tokio::join!(
-        mysql::databases(),
-        async {
-            match &requested {
-                Some(db) => mysql::tables(db).await,
-                None => Vec::new(),
-            }
-        },
-    );
+    let (databases, fetched) = tokio::join!(mysql::databases(), async {
+        match &requested {
+            Some(db) => mysql::tables(db).await,
+            None => Vec::new(),
+        }
+    },);
 
     let selected_db = requested.filter(|db| databases.iter().any(|entry| &entry.name == db));
     let tables = if selected_db.is_some() { fetched } else { Vec::new() };
 
-    let selected_table = filters.table.clone().filter(|table| {
-        mysql::valid_ident(table) && tables.iter().any(|entry| &entry.name == table)
-    });
+    let selected_table = filters
+        .table
+        .clone()
+        .filter(|table| mysql::valid_ident(table) && tables.iter().any(|entry| &entry.name == table));
 
     let (columns, pk, rows_data) = match (&selected_db, &selected_table) {
         (Some(db), Some(table)) => {
@@ -121,15 +112,12 @@ pub async fn show_data(session: Session, Query(filters): Query<MysqlFilters>) ->
 }
 
 pub async fn show_users(session: Session, Query(filters): Query<MysqlFilters>) -> Page {
-    let (users, grants) = tokio::join!(
-        mysql::users(),
-        async {
-            match (&filters.grant_user, &filters.grant_host) {
-                (Some(user), Some(host)) => mysql::grants(user, host).await,
-                _ => Vec::new(),
-            }
-        },
-    );
+    let (users, grants) = tokio::join!(mysql::users(), async {
+        match (&filters.grant_user, &filters.grant_host) {
+            (Some(user), Some(host)) => mysql::grants(user, host).await,
+            _ => Vec::new(),
+        }
+    },);
 
     inertia::render(
         "MysqlUsers",
@@ -146,16 +134,12 @@ pub async fn show_users(session: Session, Query(filters): Query<MysqlFilters>) -
 }
 
 pub async fn show_grants(session: Session, Query(filters): Query<MysqlFilters>) -> Page {
-    let (users, databases, grants) = tokio::join!(
-        mysql::users(),
-        mysql::databases(),
-        async {
-            match (&filters.grant_user, &filters.grant_host) {
-                (Some(user), Some(host)) => mysql::grants(user, host).await,
-                _ => Vec::new(),
-            }
-        },
-    );
+    let (users, databases, grants) = tokio::join!(mysql::users(), mysql::databases(), async {
+        match (&filters.grant_user, &filters.grant_host) {
+            (Some(user), Some(host)) => mysql::grants(user, host).await,
+            _ => Vec::new(),
+        }
+    },);
 
     inertia::render(
         "MysqlGrants",
@@ -237,10 +221,7 @@ pub struct DropDatabase {
     pub name: String,
 }
 
-pub async fn create_database(
-    session: Session,
-    Valid(form): Valid<DatabaseChange>,
-) -> laravel::Result<Redirect> {
+pub async fn create_database(session: Session, Valid(form): Valid<DatabaseChange>) -> laravel::Result<Redirect> {
     let name = form.name.trim().to_string();
 
     if !mysql::valid_ident(&name) {
@@ -256,10 +237,7 @@ pub async fn create_database(
     }
 }
 
-pub async fn alter_database(
-    session: Session,
-    Valid(form): Valid<DatabaseChange>,
-) -> laravel::Result<Redirect> {
+pub async fn alter_database(session: Session, Valid(form): Valid<DatabaseChange>) -> laravel::Result<Redirect> {
     let name = form.name.trim().to_string();
 
     if !mysql::valid_ident(&name) {
@@ -275,10 +253,7 @@ pub async fn alter_database(
     }
 }
 
-pub async fn drop_database(
-    session: Session,
-    Valid(form): Valid<DropDatabase>,
-) -> laravel::Result<Redirect> {
+pub async fn drop_database(session: Session, Valid(form): Valid<DropDatabase>) -> laravel::Result<Redirect> {
     let name = form.name.trim().to_string();
 
     if mysql::SYSTEM_DATABASES.contains(&name.as_str()) {
@@ -487,10 +462,7 @@ pub struct AdminPassword {
     pub password_confirmation: String,
 }
 
-pub async fn admin_password(
-    session: Session,
-    Valid(form): Valid<AdminPassword>,
-) -> laravel::Result<Redirect> {
+pub async fn admin_password(session: Session, Valid(form): Valid<AdminPassword>) -> laravel::Result<Redirect> {
     if form.password != form.password_confirmation {
         invalid!(password_confirmation => "Konfirmasi password tidak cocok.");
     }
@@ -608,10 +580,7 @@ pub async fn backup_download(Query(filters): Query<BackupDownloadFilters>) -> la
     Ok(File::download(path))
 }
 
-pub async fn backup_delete(
-    session: Session,
-    Valid(form): Valid<BackupDatabase>,
-) -> laravel::Result<Redirect> {
+pub async fn backup_delete(session: Session, Valid(form): Valid<BackupDatabase>) -> laravel::Result<Redirect> {
     let name = form.name.trim().to_string();
     let ok = mysql::delete_dump(&name);
 

@@ -9,11 +9,7 @@ fn actor(session: &Session) -> String {
 }
 
 pub async fn show(session: Session) -> Page {
-    let (pvs, vgs, lvs) = tokio::join!(
-        lvm::physical_volumes(),
-        lvm::volume_groups(),
-        lvm::logical_volumes(),
-    );
+    let (pvs, vgs, lvs) = tokio::join!(lvm::physical_volumes(), lvm::volume_groups(), lvm::logical_volumes(),);
 
     inertia::render(
         "Lvm",
@@ -52,7 +48,9 @@ pub async fn pvcreate(session: Session, Valid(form): Valid<DevicesForm>) -> lara
     tracing::info!(actor = %actor(&session), count = devices.len(), ok, "lvm pvcreate");
     match ok {
         true => Ok(Redirect::back().with("status", "Physical volume dibuat.")),
-        false => invalid!(devices => "Pembuatan PV gagal (perangkat mungkin sudah ada tanda tangan filesystem, atau sedang dipakai)."),
+        false => {
+            invalid!(devices => "Pembuatan PV gagal (perangkat mungkin sudah ada tanda tangan filesystem, atau sedang dipakai).")
+        }
     }
 }
 

@@ -151,7 +151,6 @@ function accessRemove(kind: 'allow' | 'deny', username: string) {
     <Head title="Scheduled Cron Jobs" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Scheduled Cron Jobs" subtitle="Cron">
-
         <GlassCard title="Crontab pengguna">
             <template #actions>
                 <span class="text-xs text-white/30">Perubahan memerlukan konfirmasi</span>
@@ -242,9 +241,17 @@ function accessRemove(kind: 'allow' | 'deny', username: string) {
                             class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[11px] text-white/70"
                         >
                             {{ name }}
-                            <button type="button" class="text-rose-300 hover:text-rose-200" @click="accessRemove('allow', name)">×</button>
+                            <button
+                                type="button"
+                                class="text-rose-300 hover:text-rose-200"
+                                @click="accessRemove('allow', name)"
+                            >
+                                ×
+                            </button>
                         </span>
-                        <span v-if="allow.length === 0" class="text-xs text-white/30">(kosong — tidak ada pengguna biasa yang boleh)</span>
+                        <span v-if="allow.length === 0" class="text-xs text-white/30"
+                            >(kosong — tidak ada pengguna biasa yang boleh)</span
+                        >
                     </div>
                 </div>
 
@@ -257,7 +264,13 @@ function accessRemove(kind: 'allow' | 'deny', username: string) {
                             class="inline-flex items-center gap-1.5 rounded-md border border-rose-400/20 bg-rose-400/10 px-2 py-1 font-mono text-[11px] text-rose-200"
                         >
                             {{ name }}
-                            <button type="button" class="text-rose-300 hover:text-rose-100" @click="accessRemove('deny', name)">×</button>
+                            <button
+                                type="button"
+                                class="text-rose-300 hover:text-rose-100"
+                                @click="accessRemove('deny', name)"
+                            >
+                                ×
+                            </button>
                         </span>
                         <span v-if="deny.length === 0" class="text-xs text-white/30">(tidak ada)</span>
                     </div>

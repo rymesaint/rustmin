@@ -15,210 +15,209 @@ pub struct SettingDef {
 
 pub fn schema() -> Vec<SettingDef> {
     vec![
-    SettingDef {
-        directive: "PasswordAuthentication",
-        label: "Password authentication",
-        section: "Authentication",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "PubkeyAuthentication",
-        label: "Public key authentication",
-        section: "Authentication",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "KbdInteractiveAuthentication",
-        label: "Keyboard-interactive authentication",
-        section: "Authentication",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "PermitRootLogin",
-        label: "Permit root login",
-        section: "Authentication",
-        options: vec![
-            "yes".into(),
-            "no".into(),
-            "prohibit-password".into(),
-            "forced-commands-only".into(),
-        ],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "PermitEmptyPasswords",
-        label: "Permit empty passwords",
-        section: "Authentication",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "MaxAuthTries",
-        label: "Max auth tries",
-        section: "Authentication",
-        options: vec![],
-        kind: "number".into(),
-    },
-    SettingDef {
-        directive: "LoginGraceTime",
-        label: "Login grace time",
-        section: "Authentication",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "AuthenticationMethods",
-        label: "Authentication methods",
-        section: "Authentication",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "Port",
-        label: "Port",
-        section: "Networking",
-        options: vec![],
-        kind: "number".into(),
-    },
-    SettingDef {
-        directive: "AddressFamily",
-        label: "Address family",
-        section: "Networking",
-        options: vec!["any".into(), "inet".into(), "inet6".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "ListenAddress",
-        label: "Listen address",
-        section: "Networking",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "ClientAliveInterval",
-        label: "Client alive interval (detik)",
-        section: "Networking",
-        options: vec![],
-        kind: "number".into(),
-    },
-    SettingDef {
-        directive: "ClientAliveCountMax",
-        label: "Client alive count max",
-        section: "Networking",
-        options: vec![],
-        kind: "number".into(),
-    },
-    SettingDef {
-        directive: "TCPKeepAlive",
-        label: "TCP keep alive",
-        section: "Networking",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "AllowUsers",
-        label: "Allow users",
-        section: "Access Control",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "DenyUsers",
-        label: "Deny users",
-        section: "Access Control",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "AllowGroups",
-        label: "Allow groups",
-        section: "Access Control",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "DenyGroups",
-        label: "Deny groups",
-        section: "Access Control",
-        options: vec![],
-        kind: "text".into(),
-    },
-    SettingDef {
-        directive: "StrictModes",
-        label: "Strict modes",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "IgnoreRhosts",
-        label: "Ignore rhosts",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "HostbasedAuthentication",
-        label: "Hostbased authentication",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "X11Forwarding",
-        label: "X11 forwarding",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "AllowTcpForwarding",
-        label: "Allow TCP forwarding",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into(), "all".into(), "local".into(), "remote".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "GatewayPorts",
-        label: "Gateway ports",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into(), "clientspecified".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "PermitTunnel",
-        label: "Permit tunnel",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into(), "point-to-point".into(), "ethernet".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "PrintMotd",
-        label: "Print motd",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "PermitUserEnvironment",
-        label: "Permit user environment",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-    SettingDef {
-        directive: "Compression",
-        label: "Compression",
-        section: "Misc Options",
-        options: vec!["yes".into(), "no".into()],
-        kind: "select".into(),
-    },
-]
+        SettingDef {
+            directive: "PasswordAuthentication",
+            label: "Password authentication",
+            section: "Authentication",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "PubkeyAuthentication",
+            label: "Public key authentication",
+            section: "Authentication",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "KbdInteractiveAuthentication",
+            label: "Keyboard-interactive authentication",
+            section: "Authentication",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "PermitRootLogin",
+            label: "Permit root login",
+            section: "Authentication",
+            options: vec![
+                "yes".into(),
+                "no".into(),
+                "prohibit-password".into(),
+                "forced-commands-only".into(),
+            ],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "PermitEmptyPasswords",
+            label: "Permit empty passwords",
+            section: "Authentication",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "MaxAuthTries",
+            label: "Max auth tries",
+            section: "Authentication",
+            options: vec![],
+            kind: "number",
+        },
+        SettingDef {
+            directive: "LoginGraceTime",
+            label: "Login grace time",
+            section: "Authentication",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "AuthenticationMethods",
+            label: "Authentication methods",
+            section: "Authentication",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "Port",
+            label: "Port",
+            section: "Networking",
+            options: vec![],
+            kind: "number",
+        },
+        SettingDef {
+            directive: "AddressFamily",
+            label: "Address family",
+            section: "Networking",
+            options: vec!["any".into(), "inet".into(), "inet6".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "ListenAddress",
+            label: "Listen address",
+            section: "Networking",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "ClientAliveInterval",
+            label: "Client alive interval (detik)",
+            section: "Networking",
+            options: vec![],
+            kind: "number",
+        },
+        SettingDef {
+            directive: "ClientAliveCountMax",
+            label: "Client alive count max",
+            section: "Networking",
+            options: vec![],
+            kind: "number",
+        },
+        SettingDef {
+            directive: "TCPKeepAlive",
+            label: "TCP keep alive",
+            section: "Networking",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "AllowUsers",
+            label: "Allow users",
+            section: "Access Control",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "DenyUsers",
+            label: "Deny users",
+            section: "Access Control",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "AllowGroups",
+            label: "Allow groups",
+            section: "Access Control",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "DenyGroups",
+            label: "Deny groups",
+            section: "Access Control",
+            options: vec![],
+            kind: "text",
+        },
+        SettingDef {
+            directive: "StrictModes",
+            label: "Strict modes",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "IgnoreRhosts",
+            label: "Ignore rhosts",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "HostbasedAuthentication",
+            label: "Hostbased authentication",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "X11Forwarding",
+            label: "X11 forwarding",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "AllowTcpForwarding",
+            label: "Allow TCP forwarding",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into(), "all".into(), "local".into(), "remote".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "GatewayPorts",
+            label: "Gateway ports",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into(), "clientspecified".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "PermitTunnel",
+            label: "Permit tunnel",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into(), "point-to-point".into(), "ethernet".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "PrintMotd",
+            label: "Print motd",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "PermitUserEnvironment",
+            label: "Permit user environment",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+        SettingDef {
+            directive: "Compression",
+            label: "Compression",
+            section: "Misc Options",
+            options: vec!["yes".into(), "no".into()],
+            kind: "select",
+        },
+    ]
 }
-
 
 pub fn validate_value(directive: &str, value: &str) -> bool {
     let definitions = schema();
@@ -241,11 +240,10 @@ pub fn validate_value(directive: &str, value: &str) -> bool {
         }
         "Port" => value.is_empty() || value.parse::<u32>().is_ok_and(|n| (1..=65535).contains(&n)),
         "LoginGraceTime" => {
-            value.is_empty()
-                || {
-                    let trimmed = value.trim_end_matches(['s', 'm', 'h', 'd']);
-                    !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit())
-                }
+            value.is_empty() || {
+                let trimmed = value.trim_end_matches(['s', 'm', 'h', 'd']);
+                !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit())
+            }
         }
         "ListenAddress" => {
             value.is_empty()
@@ -285,10 +283,7 @@ pub async fn effective() -> HashMap<String, String> {
 }
 
 pub fn effective_keys() -> Vec<String> {
-    schema()
-        .iter()
-        .map(|def| def.directive.to_lowercase())
-        .collect()
+    schema().iter().map(|def| def.directive.to_lowercase()).collect()
 }
 
 pub async fn set_setting(directive: &str, value: &str) -> bool {
@@ -312,18 +307,22 @@ pub async fn list_keys(user: &str) -> Vec<SshKey> {
         return Vec::new();
     }
 
-    lines(&["list", user]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.is_empty() {
-            return None;
-        }
-        Some(SshKey {
-            line: f[0].parse().ok()?,
-            fingerprint: f.get(1).copied().unwrap_or_default().to_string(),
-            kind: f.get(2).copied().unwrap_or_default().to_string(),
-            comment: f.get(3).copied().unwrap_or_default().to_string(),
+    lines(&["list", user])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.is_empty() {
+                return None;
+            }
+            Some(SshKey {
+                line: f[0].parse().ok()?,
+                fingerprint: f.get(1).copied().unwrap_or_default().to_string(),
+                kind: f.get(2).copied().unwrap_or_default().to_string(),
+                comment: f.get(3).copied().unwrap_or_default().to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 pub fn valid_key_line(line: &str) -> bool {
@@ -337,7 +336,9 @@ pub fn valid_key_line(line: &str) -> bool {
 
     (kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-"))
         && body.len() >= 16
-        && body.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
 }
 
 pub async fn add_key(user: &str, key_line: &str) -> bool {
@@ -363,11 +364,7 @@ pub async fn generate_key(user: &str) -> Option<(String, String)> {
     }
 
     let (private, rest) = output.1.split_once("---PUBLIC---")?;
-    let private = private
-        .trim()
-        .trim_start_matches("---PRIVATE---")
-        .trim()
-        .to_string();
+    let private = private.trim().trim_start_matches("---PRIVATE---").trim().to_string();
     let public = rest.trim().to_string();
 
     if private.is_empty() || public.is_empty() {
@@ -386,18 +383,22 @@ pub struct HostKey {
 }
 
 pub async fn host_keys() -> Vec<HostKey> {
-    lines(&["host-list"]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 4 {
-            return None;
-        }
-        Some(HostKey {
-            name: f[0].to_string(),
-            bits: f[1].to_string(),
-            fingerprint: f[2].to_string(),
-            kind: f[3].to_string(),
+    lines(&["host-list"])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 4 {
+                return None;
+            }
+            Some(HostKey {
+                name: f[0].to_string(),
+                bits: f[1].to_string(),
+                fingerprint: f[2].to_string(),
+                kind: f[3].to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 pub async fn generate_host_key(kind: &str) -> bool {
@@ -423,10 +424,7 @@ pub async fn rotate_host_key(name: &str) -> bool {
 pub fn valid_user(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 32
-        && value
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '_')
         && value
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
@@ -483,7 +481,10 @@ async fn ok(args: &[&str]) -> bool {
 }
 
 async fn ok_with_stdin(args: &[&str], stdin_data: &str) -> bool {
-    run(args, Some(stdin_data)).await.map(|(status, _, _)| status).unwrap_or(false)
+    run(args, Some(stdin_data))
+        .await
+        .map(|(status, _, _)| status)
+        .unwrap_or(false)
 }
 
 async fn run(args: &[&str], stdin_data: Option<&str>) -> Option<(bool, String, String)> {
@@ -507,10 +508,10 @@ async fn run(args: &[&str], stdin_data: Option<&str>) -> Option<(bool, String, S
 
     let mut child = cmd.spawn().ok()?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(data) = stdin_data {
-            let _ = stdin.write_all(data.as_bytes()).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data.as_bytes()).await;
     }
 
     let output = child.wait_with_output().await.ok()?;

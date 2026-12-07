@@ -175,7 +175,6 @@ function submitCreateGroup() {
     <Head title="Pengguna & Grup" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Pengguna & Grup" subtitle="Akun Lokal">
-
         <div class="flex flex-wrap items-center gap-3">
             <input
                 v-model="search"
@@ -252,7 +251,9 @@ function submitCreateGroup() {
                             </td>
                         </tr>
                         <tr v-if="filteredUsers.length === 0">
-                            <td colspan="7" class="px-2 py-6 text-center text-white/30">Tidak ada pengguna yang cocok.</td>
+                            <td colspan="7" class="px-2 py-6 text-center text-white/30">
+                                Tidak ada pengguna yang cocok.
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -263,17 +264,29 @@ function submitCreateGroup() {
             <GlassCard title="Buat Pengguna Lokal">
                 <form class="space-y-4" @submit.prevent="confirmCreateUser = true">
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="new-username">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="new-username"
+                        >
                             Username
                         </label>
-                        <input id="new-username" v-model="createUserForm.username" type="text" required class="glass-input font-mono" />
+                        <input
+                            id="new-username"
+                            v-model="createUserForm.username"
+                            type="text"
+                            required
+                            class="glass-input font-mono"
+                        />
                         <p v-if="createUserForm.errors.username" class="mt-1.5 text-xs text-rose-300">
                             {{ createUserForm.errors.username }}
                         </p>
                     </div>
 
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="new-gecos">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="new-gecos"
+                        >
                             Nama lengkap
                         </label>
                         <input id="new-gecos" v-model="createUserForm.gecos" type="text" class="glass-input" />
@@ -284,7 +297,10 @@ function submitCreateGroup() {
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
-                            <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="new-shell">
+                            <label
+                                class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                                for="new-shell"
+                            >
                                 Shell
                             </label>
                             <SearchableSelect id="new-shell" v-model="createUserForm.shell" :options="shellOptions" />
@@ -293,10 +309,19 @@ function submitCreateGroup() {
                             </p>
                         </div>
                         <div>
-                            <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="new-password">
+                            <label
+                                class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                                for="new-password"
+                            >
                                 Password (opsional)
                             </label>
-                            <input id="new-password" v-model="createUserForm.password" type="password" autocomplete="new-password" class="glass-input" />
+                            <input
+                                id="new-password"
+                                v-model="createUserForm.password"
+                                type="password"
+                                autocomplete="new-password"
+                                class="glass-input"
+                            />
                             <p v-if="createUserForm.errors.password" class="mt-1.5 text-xs text-rose-300">
                                 {{ createUserForm.errors.password }}
                             </p>
@@ -337,7 +362,11 @@ function submitCreateGroup() {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-white/5">
-                                <tr v-for="group in filteredGroups" :key="group.name" class="transition hover:bg-white/[0.03]">
+                                <tr
+                                    v-for="group in filteredGroups"
+                                    :key="group.name"
+                                    class="transition hover:bg-white/[0.03]"
+                                >
                                     <td class="px-2 py-2.5 font-mono text-white/80">{{ group.name }}</td>
                                     <td class="px-2 py-2.5 font-mono text-white/40">{{ group.gid }}</td>
                                     <td class="max-w-48 truncate px-2 py-2.5 font-mono text-white/50">
@@ -358,7 +387,9 @@ function submitCreateGroup() {
                                     </td>
                                 </tr>
                                 <tr v-if="filteredGroups.length === 0">
-                                    <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada grup yang cocok.</td>
+                                    <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                        Tidak ada grup yang cocok.
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -460,16 +491,28 @@ function submitCreateGroup() {
                 </p>
                 <form class="mt-5 space-y-4" @submit.prevent="submitPassword">
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="modal-password">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="modal-password"
+                        >
                             Password baru
                         </label>
-                        <input id="modal-password" v-model="passwordForm.password" type="password" autocomplete="new-password" class="glass-input" />
+                        <input
+                            id="modal-password"
+                            v-model="passwordForm.password"
+                            type="password"
+                            autocomplete="new-password"
+                            class="glass-input"
+                        />
                         <p v-if="passwordForm.errors.password" class="mt-1.5 text-xs text-rose-300">
                             {{ passwordForm.errors.password }}
                         </p>
                     </div>
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="modal-confirmation">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="modal-confirmation"
+                        >
                             Konfirmasi
                         </label>
                         <input
@@ -514,7 +557,9 @@ function submitCreateGroup() {
                     Pengguna <span class="font-mono text-white/80">{{ deleteTarget.username }}</span> akan dihapus dari
                     server. Tindakan ini tidak dapat dibatalkan.
                 </p>
-                <label class="mt-4 flex cursor-pointer items-center gap-2 rounded-2xl border border-rose-400/20 bg-rose-400/5 p-3 text-xs text-rose-200">
+                <label
+                    class="mt-4 flex cursor-pointer items-center gap-2 rounded-2xl border border-rose-400/20 bg-rose-400/5 p-3 text-xs text-rose-200"
+                >
                     <input v-model="deleteHome" type="checkbox" class="h-4 w-4 glass-check" />
                     Hapus juga direktori home {{ deleteTarget.home }}
                 </label>

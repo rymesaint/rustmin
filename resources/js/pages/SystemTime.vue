@@ -74,12 +74,26 @@ function submitNtp() {
     if (!ntpConfirm.value) return;
     const action = ntpConfirm.value;
     if (action === 'sync') {
-        router.post('/time/sync', {}, { preserveScroll: true, onSuccess: () => { ntpConfirm.value = null; } });
+        router.post(
+            '/time/sync',
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    ntpConfirm.value = null;
+                },
+            },
+        );
     } else {
         router.post(
             '/time/set-ntp',
             { enabled: action === 'enable' },
-            { preserveScroll: true, onSuccess: () => { ntpConfirm.value = null; } },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    ntpConfirm.value = null;
+                },
+            },
         );
     }
 }
@@ -148,7 +162,9 @@ function submitServers() {
                 </dl>
                 <details class="mt-4">
                     <summary class="cursor-pointer text-xs text-indigo-300">Output timedatectl…</summary>
-                    <pre class="glass-editor mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap text-[11px]">{{ status.raw }}</pre>
+                    <pre class="glass-editor mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap text-[11px]">{{
+                        status.raw
+                    }}</pre>
                 </details>
             </GlassCard>
 
@@ -159,8 +175,14 @@ function submitServers() {
                 </p>
                 <form class="flex flex-wrap items-end gap-2" @submit.prevent="confirmDatetime = true">
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Tanggal &amp; waktu (lokal)</span>
-                        <input v-model="datetimeLocal" type="datetime-local" class="glass-input w-60 font-mono text-xs" />
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Tanggal &amp; waktu (lokal)</span
+                        >
+                        <input
+                            v-model="datetimeLocal"
+                            type="datetime-local"
+                            class="glass-input w-60 font-mono text-xs"
+                        />
                     </label>
                     <button
                         type="submit"
@@ -176,7 +198,9 @@ function submitServers() {
 
         <div class="grid items-start gap-4 xl:grid-cols-2">
             <GlassCard title="Change Timezone">
-                <p class="mb-3 text-xs text-white/40">Saat ini: <span class="font-mono text-white/70">{{ status.timezone }}</span></p>
+                <p class="mb-3 text-xs text-white/40">
+                    Saat ini: <span class="font-mono text-white/70">{{ status.timezone }}</span>
+                </p>
                 <div class="flex flex-wrap items-end gap-2">
                     <SearchableSelect
                         :model-value="timezonePick"
@@ -210,9 +234,17 @@ function submitServers() {
                         class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-white/70"
                     >
                         {{ server }}
-                        <button type="button" class="text-rose-300 transition hover:text-white" @click="servers.splice(index, 1)">×</button>
+                        <button
+                            type="button"
+                            class="text-rose-300 transition hover:text-white"
+                            @click="servers.splice(index, 1)"
+                        >
+                            ×
+                        </button>
                     </span>
-                    <span v-if="servers.length === 0" class="text-xs text-white/30">Belum ada server khusus (bawaan distribusi).</span>
+                    <span v-if="servers.length === 0" class="text-xs text-white/30"
+                        >Belum ada server khusus (bawaan distribusi).</span
+                    >
                 </div>
                 <div class="mt-3 flex flex-wrap items-end gap-2">
                     <input
@@ -223,7 +255,11 @@ function submitServers() {
                         class="glass-input w-52 font-mono text-xs"
                         @keyup.enter="addServer"
                     />
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="addServer">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="addServer"
+                    >
                         Tambah
                     </button>
                     <button
@@ -237,57 +273,129 @@ function submitServers() {
                 </div>
                 <p v-if="errors.servers" class="mt-2 text-xs text-rose-300">{{ errors.servers }}</p>
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
-                    <button type="button" class="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/20" @click="ntpConfirm = 'sync'">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/20"
+                        @click="ntpConfirm = 'sync'"
+                    >
                         Sinkronkan sekarang…
                     </button>
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="ntpConfirm = 'enable'">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="ntpConfirm = 'enable'"
+                    >
                         Aktifkan NTP…
                     </button>
-                    <button type="button" class="rounded-lg border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20" @click="ntpConfirm = 'disable'">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20"
+                        @click="ntpConfirm = 'disable'"
+                    >
                         Matikan NTP…
                     </button>
                 </div>
             </GlassCard>
         </div>
 
-        <div v-if="confirmDatetime" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmDatetime = false">
+        <div
+            v-if="confirmDatetime"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmDatetime = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Ubah waktu sistem?</h2>
                 <p class="mt-2 font-mono text-sm text-white/80">{{ datetimeLocal.replace('T', ' ') }}</p>
-                <p class="mt-2 text-sm text-white/50">Waktu lokal sistem langsung diubah. Log dan jadwal berbasis waktu dapat terpengaruh.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Waktu lokal sistem langsung diubah. Log dan jadwal berbasis waktu dapat terpengaruh.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmDatetime = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitDatetime">Terapkan waktu</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmDatetime = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitDatetime"
+                    >
+                        Terapkan waktu
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmTimezone" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmTimezone = false">
+        <div
+            v-if="confirmTimezone"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmTimezone = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Ubah zona waktu?</h2>
                 <p class="mt-2 font-mono text-sm text-white/80">{{ timezonePick }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmTimezone = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitTimezone">Terapkan zona</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmTimezone = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitTimezone"
+                    >
+                        Terapkan zona
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmServers" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmServers = false">
+        <div
+            v-if="confirmServers"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmServers = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Terapkan server waktu?</h2>
                 <p class="mt-2 font-mono text-xs leading-relaxed text-white/70">{{ servers.join('\n') }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmServers = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitServers">Terapkan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmServers = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitServers"
+                    >
+                        Terapkan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="ntpConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="ntpConfirm = null">
+        <div
+            v-if="ntpConfirm"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="ntpConfirm = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">
-                    {{ ntpConfirm === 'sync' ? 'Sinkronkan waktu sekarang?' : ntpConfirm === 'enable' ? 'Aktifkan NTP?' : 'Matikan NTP?' }}
+                    {{
+                        ntpConfirm === 'sync'
+                            ? 'Sinkronkan waktu sekarang?'
+                            : ntpConfirm === 'enable'
+                              ? 'Aktifkan NTP?'
+                              : 'Matikan NTP?'
+                    }}
                 </h2>
                 <p class="mt-2 text-sm text-white/50">
                     {{
@@ -297,8 +405,20 @@ function submitServers() {
                     }}
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="ntpConfirm = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitNtp">Jalankan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="ntpConfirm = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitNtp"
+                    >
+                        Jalankan
+                    </button>
                 </div>
             </section>
         </div>

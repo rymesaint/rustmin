@@ -88,7 +88,10 @@ pub async fn set_setting(session: Session, Valid(form): Valid<JailSettingForm>) 
     tracing::info!(actor = %actor(&session), jail, key, value, ok, "fail2ban setting");
 
     match ok {
-        true => Ok(Redirect::back().with("status", format!("{key} untuk jail {jail} disimpan dan Fail2Ban dimuat ulang."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("{key} untuk jail {jail} disimpan dan Fail2Ban dimuat ulang."),
+        )),
         false => invalid!(value => "Penyimpanan pengaturan gagal (divalidasi fail2ban-client -t)."),
     }
 }

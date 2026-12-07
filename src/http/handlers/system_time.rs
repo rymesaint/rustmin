@@ -76,11 +76,14 @@ pub async fn set_ntp(session: Session, Valid(form): Valid<SetNtpForm>) -> larave
     let ok = system_time::set_ntp(enabled).await;
     tracing::info!(actor = %actor(&session), enabled, ok, "time set ntp");
     match ok {
-        true => Ok(Redirect::back().with("status", if enabled {
-            "Sinkronisasi NTP diaktifkan."
-        } else {
-            "Sinkronisasi NTP dimatikan."
-        })),
+        true => Ok(Redirect::back().with(
+            "status",
+            if enabled {
+                "Sinkronisasi NTP diaktifkan."
+            } else {
+                "Sinkronisasi NTP dimatikan."
+            },
+        )),
         false => Ok(Redirect::back().with("status", "Perubahan NTP gagal.")),
     }
 }

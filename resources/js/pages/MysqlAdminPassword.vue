@@ -40,10 +40,24 @@ function submitAdminPassword() {
                     root lama harus diperbarui setelah ini.
                 </p>
                 <form class="mt-4 space-y-3" @submit.prevent="confirmAdmin = true">
-                    <input v-model="adminForm.password" type="password" autocomplete="new-password" placeholder="Password admin baru" class="glass-input text-xs" />
-                    <input v-model="adminForm.password_confirmation" type="password" autocomplete="new-password" placeholder="Konfirmasi password baru" class="glass-input text-xs" />
+                    <input
+                        v-model="adminForm.password"
+                        type="password"
+                        autocomplete="new-password"
+                        placeholder="Password admin baru"
+                        class="glass-input text-xs"
+                    />
+                    <input
+                        v-model="adminForm.password_confirmation"
+                        type="password"
+                        autocomplete="new-password"
+                        placeholder="Konfirmasi password baru"
+                        class="glass-input text-xs"
+                    />
                     <p v-if="errors.password" class="text-xs text-rose-300">{{ errors.password }}</p>
-                    <p v-if="errors.password_confirmation" class="text-xs text-rose-300">{{ errors.password_confirmation }}</p>
+                    <p v-if="errors.password_confirmation" class="text-xs text-rose-300">
+                        {{ errors.password_confirmation }}
+                    </p>
                     <button
                         type="submit"
                         :disabled="adminForm.processing"
@@ -63,11 +77,17 @@ function submitAdminPassword() {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Ganti password admin MariaDB?</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Password `root` database akan diubah. Aplikasi yang memakai password root lama (termasuk skrip
-                    yang memakai kredensial root) akan kehilangan akses sampai diperbarui.
+                    Password `root` database akan diubah. Aplikasi yang memakai password root lama (termasuk skrip yang
+                    memakai kredensial root) akan kehilangan akses sampai diperbarui.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmAdmin = false">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmAdmin = false"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="adminForm.processing"

@@ -34,9 +34,7 @@ const browseError = ref('');
 const browseShowHidden = ref(false);
 
 const visibleBrowseEntries = computed(() =>
-    browseShowHidden.value
-        ? browseEntries.value
-        : browseEntries.value.filter((entry) => !entry.name.startsWith('.')),
+    browseShowHidden.value ? browseEntries.value : browseEntries.value.filter((entry) => !entry.name.startsWith('.')),
 );
 
 function parentOf(path: string): string {
@@ -69,7 +67,8 @@ async function loadBrowse(path: string) {
 function openBrowse(mode: BrowseMode) {
     browseMode.value = mode;
     const current = mode === 'upload' ? uploadForm.dir : mode === 'web' ? webForm.dir : serverPath.value;
-    const start = current && current.startsWith('/') ? (mode === 'server' ? parentOf(current) : current) : props.defaultDir;
+    const start =
+        current && current.startsWith('/') ? (mode === 'server' ? parentOf(current) : current) : props.defaultDir;
     browseShowHidden.value = false;
     void loadBrowse(start);
 }
@@ -130,7 +129,9 @@ const webForm = useForm({
 const serverPath = ref('');
 
 const serverDownloadHref = computed(() =>
-    serverPath.value.trim().startsWith('/') ? `/files/download?path=${encodeURIComponent(serverPath.value.trim())}` : '#',
+    serverPath.value.trim().startsWith('/')
+        ? `/files/download?path=${encodeURIComponent(serverPath.value.trim())}`
+        : '#',
 );
 </script>
 
@@ -146,10 +147,21 @@ const serverDownloadHref = computed(() =>
                 </p>
                 <form class="space-y-3" @submit.prevent="submitUpload">
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Direktori tujuan</span>
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Direktori tujuan</span
+                        >
                         <div class="flex gap-2">
-                            <input v-model="uploadForm.dir" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
-                            <button type="button" class="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="openBrowse('upload')">
+                            <input
+                                v-model="uploadForm.dir"
+                                type="text"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
+                            <button
+                                type="button"
+                                class="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                                @click="openBrowse('upload')"
+                            >
                                 Browse…
                             </button>
                         </div>
@@ -162,7 +174,9 @@ const serverDownloadHref = computed(() =>
                             @change="onFileChange"
                         />
                     </label>
-                    <p v-if="errors.dir || errors.file" class="text-xs text-rose-300">{{ errors.dir || errors.file }}</p>
+                    <p v-if="errors.dir || errors.file" class="text-xs text-rose-300">
+                        {{ errors.dir || errors.file }}
+                    </p>
                     <button
                         type="submit"
                         :disabled="uploadBusy || !uploadForm.file"
@@ -175,19 +189,36 @@ const serverDownloadHref = computed(() =>
 
             <GlassCard title="Download dari Web">
                 <p class="mb-4 text-xs leading-relaxed text-white/40">
-                    Server mengunduh file dari URL http/https ke direktori tujuan (maks 500 MB). Nama file diambil
-                    dari URL; bila sudah ada, ditambahkan akhiran nomor.
+                    Server mengunduh file dari URL http/https ke direktori tujuan (maks 500 MB). Nama file diambil dari
+                    URL; bila sudah ada, ditambahkan akhiran nomor.
                 </p>
                 <form class="space-y-3" @submit.prevent="webForm.post('/files/download-web', { preserveScroll: true })">
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">URL</span>
-                        <input v-model="webForm.url" type="url" placeholder="https://contoh.com/file.zip" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <input
+                            v-model="webForm.url"
+                            type="url"
+                            placeholder="https://contoh.com/file.zip"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Direktori tujuan</span>
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Direktori tujuan</span
+                        >
                         <div class="flex gap-2">
-                            <input v-model="webForm.dir" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
-                            <button type="button" class="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="openBrowse('web')">
+                            <input
+                                v-model="webForm.dir"
+                                type="text"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
+                            <button
+                                type="button"
+                                class="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                                @click="openBrowse('web')"
+                            >
                                 Browse…
                             </button>
                         </div>
@@ -210,10 +241,22 @@ const serverDownloadHref = computed(() =>
                 </p>
                 <div class="space-y-3">
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Path file / folder di server</span>
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Path file / folder di server</span
+                        >
                         <div class="flex gap-2">
-                            <input v-model="serverPath" type="text" placeholder="/home/app/public_html/file.zip" spellcheck="false" class="glass-input font-mono text-xs" />
-                            <button type="button" class="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="openBrowse('server')">
+                            <input
+                                v-model="serverPath"
+                                type="text"
+                                placeholder="/home/app/public_html/file.zip"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
+                            <button
+                                type="button"
+                                class="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                                @click="openBrowse('server')"
+                            >
                                 Browse…
                             </button>
                         </div>
@@ -227,7 +270,9 @@ const serverDownloadHref = computed(() =>
                     </a>
                     <p class="text-[11px] leading-relaxed text-white/30">
                         Tips: untuk melihat isi folder dan mengunduh per file, gunakan juga
-                        <Link href="/files" class="text-indigo-300 underline-offset-2 hover:underline">File Manager</Link>
+                        <Link href="/files" class="text-indigo-300 underline-offset-2 hover:underline"
+                            >File Manager</Link
+                        >
                         — setiap baris punya tombol Unduh.
                     </p>
                 </div>
@@ -241,7 +286,11 @@ const serverDownloadHref = computed(() =>
                 <li>Batas unduh dari web 500 MB; koneksi yang terputus di tengah membatalkan file hasil.</li>
             </ul>
         </GlassCard>
-        <div v-if="browseMode" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="browseMode = null">
+        <div
+            v-if="browseMode"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="browseMode = null"
+        >
             <section class="glass-card flex max-h-[85vh] w-full max-w-2xl flex-col p-6">
                 <h2 class="text-lg font-semibold">
                     {{ browseMode === 'server' ? 'Pilih file atau folder' : 'Pilih direktori tujuan' }}
@@ -255,27 +304,36 @@ const serverDownloadHref = computed(() =>
                     >
                         ↑ Naik
                     </button>
-                    <p class="min-w-0 flex-1 truncate font-mono text-[11px] text-white/45" :title="browsePath">{{ browsePath }}</p>
+                    <p class="min-w-0 flex-1 truncate font-mono text-[11px] text-white/45" :title="browsePath">
+                        {{ browsePath }}
+                    </p>
                     <label class="flex cursor-pointer items-center gap-1.5 text-[11px] text-white/50">
                         <input v-model="browseShowHidden" type="checkbox" class="glass-check" />
                         Tersembunyi
                     </label>
                 </div>
                 <p v-if="browseError" class="mt-2 text-xs text-rose-300">{{ browseError }}</p>
-                <div class="glass-scroll mt-3 min-h-40 flex-1 overflow-y-auto rounded-xl border border-white/[0.07] bg-white/[0.02] px-2 py-1">
+                <div
+                    class="glass-scroll mt-3 min-h-40 flex-1 overflow-y-auto rounded-xl border border-white/[0.07] bg-white/[0.02] px-2 py-1"
+                >
                     <p v-if="browseLoading" class="px-2 py-6 text-center text-xs text-white/35">Memuat…</p>
                     <button
                         v-for="entry in visibleBrowseEntries"
                         :key="entry.path"
                         type="button"
                         class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left font-mono text-xs transition hover:bg-white/5"
-                        :class="entry.is_dir ? 'text-cyan-300' : browseMode === 'server' ? 'text-white/70' : 'text-white/30'"
+                        :class="
+                            entry.is_dir ? 'text-cyan-300' : browseMode === 'server' ? 'text-white/70' : 'text-white/30'
+                        "
                         @click="pickBrowseEntry(entry)"
                     >
                         <span>{{ entry.is_dir ? '▸' : '·' }}</span>
                         <span class="truncate">{{ entry.name }}</span>
                     </button>
-                    <p v-if="!browseLoading && visibleBrowseEntries.length === 0" class="px-2 py-6 text-center text-xs text-white/30">
+                    <p
+                        v-if="!browseLoading && visibleBrowseEntries.length === 0"
+                        class="px-2 py-6 text-center text-xs text-white/30"
+                    >
                         Folder kosong.
                     </p>
                 </div>
@@ -287,7 +345,11 @@ const serverDownloadHref = computed(() =>
                     }}
                 </p>
                 <div class="mt-4 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="browseMode = null">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="browseMode = null"
+                    >
                         Batal
                     </button>
                     <button

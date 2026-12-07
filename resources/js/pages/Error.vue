@@ -5,7 +5,9 @@ defineProps<{ status?: number }>();
 <template>
     <main class="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#060913] px-4 text-white">
         <div class="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-indigo-500/25 blur-3xl" />
-        <div class="pointer-events-none absolute -bottom-40 -right-32 h-96 w-96 rounded-full bg-fuchsia-500/20 blur-3xl" />
+        <div
+            class="pointer-events-none absolute -bottom-40 -right-32 h-96 w-96 rounded-full bg-fuchsia-500/20 blur-3xl"
+        />
 
         <section
             class="relative w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.06] p-8 text-center shadow-2xl shadow-black/50 backdrop-blur-2xl"

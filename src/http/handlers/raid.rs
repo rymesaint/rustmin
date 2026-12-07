@@ -68,7 +68,10 @@ pub async fn create(session: Session, Valid(form): Valid<CreateRaidForm>) -> lar
     tracing::info!(actor = %actor(&session), name, level, count = devices.len(), spares = spares.len(), ok, "raid create");
 
     match ok {
-        true => Ok(Redirect::back().with("status", format!("Array {name} ({level}) dibuat dan mulai disinkronkan."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("Array {name} ({level}) dibuat dan mulai disinkronkan."),
+        )),
         false => invalid!(name => "Pembuatan array gagal."),
     }
 }

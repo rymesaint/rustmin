@@ -99,9 +99,7 @@ async function generate(domain: string) {
     generating.value = domain;
 
     try {
-        const tokenEntry = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
 
         const body = new URLSearchParams({ domain });
@@ -129,14 +127,12 @@ async function generate(domain: string) {
         generating.value = null;
     }
 }
-
 </script>
 
 <template>
     <Head title="AWStats Reporting" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="AWStats Reporting" subtitle="Statistik">
-
         <GlassCard title="Domain dengan AWStats">
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[640px] text-left text-xs">
@@ -174,7 +170,13 @@ async function generate(domain: string) {
                                         class="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/70 transition hover:border-white/20 hover:text-white disabled:opacity-50"
                                         @click="generate(domain)"
                                     >
-                                        {{ generating === domain ? 'Membuat…' : reportFor(domain) ? 'Perbarui' : 'Buat laporan' }}
+                                        {{
+                                            generating === domain
+                                                ? 'Membuat…'
+                                                : reportFor(domain)
+                                                  ? 'Perbarui'
+                                                  : 'Buat laporan'
+                                        }}
                                     </button>
                                 </div>
                             </td>
@@ -209,7 +211,7 @@ async function generate(domain: string) {
                 <pre
                     ref="logPre"
                     class="glass-scroll mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70"
-                >{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
+                    >{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
             </section>
         </div>
     </AppLayout>

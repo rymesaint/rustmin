@@ -210,17 +210,17 @@ pub struct HostKeyGenerate {
     pub kind: String,
 }
 
-pub async fn host_key_generate(
-    session: Session,
-    Valid(form): Valid<HostKeyGenerate>,
-) -> laravel::Result<Redirect> {
+pub async fn host_key_generate(session: Session, Valid(form): Valid<HostKeyGenerate>) -> laravel::Result<Redirect> {
     let kind = form.kind.trim().to_lowercase();
     let ok = ssh::generate_host_key(&kind).await;
 
     tracing::info!(actor = %actor(&session), kind, ok, "ssh host key generate");
 
     match ok {
-        true => Ok(Redirect::back().with("status", format!("Kunci host {kind} dibuat. Restart SSH agar terpakai."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("Kunci host {kind} dibuat. Restart SSH agar terpakai."),
+        )),
         false => invalid!(kind => "Pembuatan kunci host gagal (mungkin sudah ada)."),
     }
 }

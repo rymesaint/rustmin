@@ -55,24 +55,132 @@ pub fn valid_combo(version: &str, sapi: &str) -> bool {
 
 pub fn schema() -> Vec<DirectiveDef> {
     vec![
-        DirectiveDef { directive: "memory_limit", label: "Memory limit", section: "Limits", kind: "size", options: vec![] },
-        DirectiveDef { directive: "upload_max_filesize", label: "Upload max filesize", section: "Limits", kind: "size", options: vec![] },
-        DirectiveDef { directive: "post_max_size", label: "Post max size", section: "Limits", kind: "size", options: vec![] },
-        DirectiveDef { directive: "max_execution_time", label: "Max execution time (detik)", section: "Limits", kind: "number", options: vec![] },
-        DirectiveDef { directive: "max_input_time", label: "Max input time (detik)", section: "Limits", kind: "number", options: vec![] },
-        DirectiveDef { directive: "max_input_vars", label: "Max input vars", section: "Limits", kind: "number", options: vec![] },
-        DirectiveDef { directive: "max_file_uploads", label: "Max file uploads", section: "Limits", kind: "number", options: vec![] },
-        DirectiveDef { directive: "error_reporting", label: "Error reporting", section: "Errors", kind: "text", options: vec![] },
-        DirectiveDef { directive: "display_errors", label: "Display errors", section: "Errors", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "display_startup_errors", label: "Display startup errors", section: "Errors", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "log_errors", label: "Log errors", section: "Errors", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "expose_php", label: "Expose PHP", section: "Misc Options", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "allow_url_fopen", label: "Allow URL fopen", section: "Misc Options", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "allow_url_include", label: "Allow URL include", section: "Misc Options", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "file_uploads", label: "File uploads", section: "Misc Options", kind: "select", options: vec!["On".into(), "Off".into()] },
-        DirectiveDef { directive: "date.timezone", label: "Date timezone", section: "Misc Options", kind: "text", options: vec![] },
-        DirectiveDef { directive: "default_charset", label: "Default charset", section: "Misc Options", kind: "text", options: vec![] },
-        DirectiveDef { directive: "precision", label: "Precision", section: "Misc Options", kind: "number", options: vec![] },
+        DirectiveDef {
+            directive: "memory_limit",
+            label: "Memory limit",
+            section: "Limits",
+            kind: "size",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "upload_max_filesize",
+            label: "Upload max filesize",
+            section: "Limits",
+            kind: "size",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "post_max_size",
+            label: "Post max size",
+            section: "Limits",
+            kind: "size",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "max_execution_time",
+            label: "Max execution time (detik)",
+            section: "Limits",
+            kind: "number",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "max_input_time",
+            label: "Max input time (detik)",
+            section: "Limits",
+            kind: "number",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "max_input_vars",
+            label: "Max input vars",
+            section: "Limits",
+            kind: "number",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "max_file_uploads",
+            label: "Max file uploads",
+            section: "Limits",
+            kind: "number",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "error_reporting",
+            label: "Error reporting",
+            section: "Errors",
+            kind: "text",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "display_errors",
+            label: "Display errors",
+            section: "Errors",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "display_startup_errors",
+            label: "Display startup errors",
+            section: "Errors",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "log_errors",
+            label: "Log errors",
+            section: "Errors",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "expose_php",
+            label: "Expose PHP",
+            section: "Misc Options",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "allow_url_fopen",
+            label: "Allow URL fopen",
+            section: "Misc Options",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "allow_url_include",
+            label: "Allow URL include",
+            section: "Misc Options",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "file_uploads",
+            label: "File uploads",
+            section: "Misc Options",
+            kind: "select",
+            options: vec!["On".into(), "Off".into()],
+        },
+        DirectiveDef {
+            directive: "date.timezone",
+            label: "Date timezone",
+            section: "Misc Options",
+            kind: "text",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "default_charset",
+            label: "Default charset",
+            section: "Misc Options",
+            kind: "text",
+            options: vec![],
+        },
+        DirectiveDef {
+            directive: "precision",
+            label: "Precision",
+            section: "Misc Options",
+            kind: "number",
+            options: vec![],
+        },
     ]
 }
 
@@ -100,7 +208,9 @@ pub fn validate_value(directive: &str, value: &str) -> bool {
             "error_reporting" => value
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '~' | '&' | '|' | '(' | ')' | ' ')),
-            "default_charset" => value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')),
+            "default_charset" => value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')),
             _ => false,
         },
     }
@@ -195,10 +305,10 @@ async fn run(args: &[&str], stdin_data: Option<&[u8]>) -> (bool, Vec<u8>, Vec<u8
         return (false, Vec::new(), Vec::new());
     };
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(data) = stdin_data {
-            let _ = stdin.write_all(data).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data).await;
     }
 
     match child.wait_with_output().await {
@@ -229,7 +339,8 @@ mod tests {
 
     #[test]
     fn parses_ini_last_value_wins() {
-        let parsed = parse_ini("[PHP]\nmemory_limit = 128M\n;memory_limit = 64M\nmemory_limit = 256M\ndisplay_errors = Off\n");
+        let parsed =
+            parse_ini("[PHP]\nmemory_limit = 128M\n;memory_limit = 64M\nmemory_limit = 256M\ndisplay_errors = Off\n");
         assert_eq!(parsed.get("memory_limit").map(|v| v.as_str()), Some("256M"));
         assert_eq!(parsed.get("display_errors").map(|v| v.as_str()), Some("Off"));
     }

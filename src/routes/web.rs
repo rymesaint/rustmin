@@ -2,10 +2,10 @@ use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    accounts, auth, backups, bandwidth, cron, cups, dashboard, domains, fail2ban, files, filesystems,
-    firewall, firewalld, grub, hardware, logrotate, logs, lvm, mysql, network, nis, packages, partition,
-    perl, php_config, postgres, processes, quotas, raid, ruby, server_status, servers,
-    services as service_handlers, settings, ssh, system_time, tcp_wrappers, terminal, virtual_servers,
+    accounts, auth, backups, bandwidth, cron, cups, dashboard, domains, fail2ban, files, filesystems, firewall,
+    firewalld, grub, hardware, logrotate, logs, lvm, mysql, network, nis, packages, partition, perl, php_config,
+    postgres, processes, quotas, raid, ruby, server_status, servers, services as service_handlers, settings, ssh,
+    system_time, tcp_wrappers, terminal, virtual_servers,
 };
 use crate::http::middleware::require_webmin_session;
 
@@ -34,11 +34,15 @@ pub fn routes(route: &mut Router) {
         route.get("/users", accounts::show);
         route.post("/users/create", accounts::create_user);
         route.post("/users/delete", accounts::delete_user);
-        route.post("/users/password", accounts::set_password).middleware(Throttle::per_minute(5).bucket("set-password"));
+        route
+            .post("/users/password", accounts::set_password)
+            .middleware(Throttle::per_minute(5).bucket("set-password"));
         route.post("/groups/create", accounts::create_group);
         route.post("/groups/delete", accounts::delete_group);
         route.get("/account/password", accounts::show_change_password);
-        route.post("/account/password", accounts::change_own_password).middleware(Throttle::per_minute(5).bucket("change-password"));
+        route
+            .post("/account/password", accounts::change_own_password)
+            .middleware(Throttle::per_minute(5).bucket("change-password"));
         route.get("/logs", logs::show);
         route.get("/logs/stream", logs::stream);
         route.get("/cron", cron::show);
@@ -159,7 +163,9 @@ pub fn routes(route: &mut Router) {
         route.post("/files/chmod", files::chmod);
         route.post("/files/chown", files::chown);
         route.post("/files/download-web", files::download_web);
-        route.post("/files/upload", files::upload).middleware(LimitUploads::megabytes(100));
+        route
+            .post("/files/upload", files::upload)
+            .middleware(LimitUploads::megabytes(100));
         route.get("/perl", perl::show);
         route.post("/perl/install", perl::install);
         route.post("/perl/uninstall", perl::uninstall);
@@ -174,7 +180,9 @@ pub fn routes(route: &mut Router) {
         route.get("/status", server_status::show);
         route.get("/status/metrics", server_status::metrics_json);
         route.get("/terminal", terminal::show);
-        route.post("/terminal/run", terminal::run).middleware(Throttle::per_minute(120).bucket("terminal"));
+        route
+            .post("/terminal/run", terminal::run)
+            .middleware(Throttle::per_minute(120).bucket("terminal"));
         route.get("/bandwidth", bandwidth::show);
         route.get("/bandwidth/metrics", bandwidth::metrics_json);
         route.get("/fail2ban", fail2ban::show);
@@ -260,7 +268,9 @@ pub fn routes(route: &mut Router) {
         route.post("/virtualservers/delete-live", virtual_servers::delete_live);
         route.post("/virtualservers/cert", virtual_servers::install_cert);
         route.post("/virtualservers/cert-paths", virtual_servers::install_cert_paths);
-        route.post("/virtualservers/cert-upload", virtual_servers::install_cert_upload).middleware(LimitUploads::megabytes(2));
+        route
+            .post("/virtualservers/cert-upload", virtual_servers::install_cert_upload)
+            .middleware(LimitUploads::megabytes(2));
         route.post("/virtualservers/remove-cert", virtual_servers::remove_cert);
         route.post("/virtualservers/generate-cert", virtual_servers::generate_cert);
         route.post("/virtualservers/letsencrypt-live", virtual_servers::letsencrypt_live);

@@ -43,7 +43,6 @@ interface Props {
 
 const props = defineProps<Props>();
 
-
 const clusterOptions = computed(() =>
     props.clusters.map((cluster) => ({
         value: cluster.version,
@@ -74,7 +73,6 @@ function testConnection() {
     <Head title="Koneksi Database" />
 
     <AppLayout :user="user" :hostname="hostname" title="Koneksi Database" subtitle="PostgreSQL">
-
         <div class="flex flex-wrap items-center gap-3">
             <span class="text-xs uppercase tracking-wider text-white/40">Cluster PostgreSQL</span>
             <SearchableSelect
@@ -92,7 +90,9 @@ function testConnection() {
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Port / Socket</dt>
-                    <dd class="mt-2 font-mono text-xs text-white/80">{{ connection.port || '—' }} · {{ connection.socket || '—' }}</dd>
+                    <dd class="mt-2 font-mono text-xs text-white/80">
+                        {{ connection.port || '—' }} · {{ connection.socket || '—' }}
+                    </dd>
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Bind address</dt>
@@ -105,7 +105,8 @@ function testConnection() {
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Koneksi</dt>
                     <dd class="mt-2 font-mono text-xs text-white/80">
-                        aktif {{ connection.threads_connected || '—' }} · maksimum {{ connection.max_connections || '—' }}
+                        aktif {{ connection.threads_connected || '—' }} · maksimum
+                        {{ connection.max_connections || '—' }}
                     </dd>
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
@@ -139,14 +140,22 @@ function testConnection() {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 font-mono">
-                        <tr v-for="process in connection.processes" :key="process.pid" class="transition hover:bg-white/[0.03]">
+                        <tr
+                            v-for="process in connection.processes"
+                            :key="process.pid"
+                            class="transition hover:bg-white/[0.03]"
+                        >
                             <td class="px-2 py-2 text-white/50">{{ process.pid }}</td>
                             <td class="px-2 py-2 text-white/70">{{ process.user }}</td>
                             <td class="px-2 py-2 text-white/50">{{ process.host }}</td>
                             <td class="px-2 py-2 text-white/60">{{ process.db || '—' }}</td>
                             <td class="px-2 py-2 text-white/60">{{ process.query_age_seconds }}d</td>
-                            <td class="max-w-48 truncate px-2 py-2 text-white/40" :title="process.state">{{ process.state }}</td>
-                            <td class="max-w-64 truncate px-2 py-2 text-white/40" :title="process.query">{{ process.query }}</td>
+                            <td class="max-w-48 truncate px-2 py-2 text-white/40" :title="process.state">
+                                {{ process.state }}
+                            </td>
+                            <td class="max-w-64 truncate px-2 py-2 text-white/40" :title="process.query">
+                                {{ process.query }}
+                            </td>
                         </tr>
                         <tr v-if="connection.processes.length === 0">
                             <td colspan="7" class="px-2 py-6 text-center text-white/30">Tidak ada proses.</td>

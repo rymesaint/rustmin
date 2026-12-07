@@ -44,7 +44,6 @@ const props = defineProps<Props>();
 
 const dbOptions = computed(() => props.databases.map((db) => ({ value: db.name, label: db.name })));
 
-
 const clusterOptions = computed(() =>
     props.clusters.map((cluster) => ({
         value: cluster.version,
@@ -73,7 +72,6 @@ function openData(entry: TableInfo) {
     <Head title="Tabel Database" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Tabel Database" subtitle="PostgreSQL">
-
         <div class="flex flex-wrap items-center gap-3">
             <span class="text-xs uppercase tracking-wider text-white/40">Cluster PostgreSQL</span>
             <SearchableSelect

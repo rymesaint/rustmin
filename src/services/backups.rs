@@ -44,7 +44,7 @@ pub fn list() -> Vec<Backup> {
         })
         .collect();
 
-    backups.sort_by(|a, b| b.modified.cmp(&a.modified));
+    backups.sort_by_key(|item| std::cmp::Reverse(item.modified));
     backups
 }
 
@@ -67,10 +67,8 @@ pub fn source_allowed(src: &str) -> bool {
         return false;
     }
 
-    !matches!(
-        src,
-        "/proc" | "/sys" | "/dev" | "/run" | "/etc/shadow" | "/etc/gshadow"
-    ) && !src.starts_with("/proc/")
+    !matches!(src, "/proc" | "/sys" | "/dev" | "/run" | "/etc/shadow" | "/etc/gshadow")
+        && !src.starts_with("/proc/")
         && !src.starts_with("/sys/")
         && !src.starts_with("/dev/")
         && !src.starts_with("/run/")

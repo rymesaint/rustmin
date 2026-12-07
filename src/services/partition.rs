@@ -184,9 +184,7 @@ pub async fn delete_partition(disk: &str, number: u32) -> bool {
 }
 
 pub async fn format_partition(partition: &str, fstype: &str) -> bool {
-    valid_partition_dev(partition)
-        && valid_format_fstype(fstype)
-        && ok(&["format", partition, fstype]).await
+    valid_partition_dev(partition) && valid_format_fstype(fstype) && ok(&["format", partition, fstype]).await
 }
 
 async fn ok(args: &[&str]) -> bool {

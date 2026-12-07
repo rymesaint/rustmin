@@ -119,17 +119,27 @@ function submitRaw() {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 font-mono">
-                        <tr v-for="rule in rules" :key="`${rule.file}-${rule.index}`" class="transition hover:bg-white/[0.03]">
+                        <tr
+                            v-for="rule in rules"
+                            :key="`${rule.file}-${rule.index}`"
+                            class="transition hover:bg-white/[0.03]"
+                        >
                             <td class="px-2 py-2.5">
                                 <span
                                     class="rounded-full px-2 py-0.5 text-[10px]"
-                                    :class="rule.file === 'allow' ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border border-rose-400/25 bg-rose-400/10 text-rose-300'"
+                                    :class="
+                                        rule.file === 'allow'
+                                            ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                                            : 'border border-rose-400/25 bg-rose-400/10 text-rose-300'
+                                    "
                                 >
                                     hosts.{{ rule.file }}
                                 </span>
                             </td>
                             <td class="px-2 py-2.5 text-white/80">{{ rule.daemon }}</td>
-                            <td class="max-w-md truncate px-2 py-2.5 text-white/60" :title="rule.clients">{{ rule.clients }}</td>
+                            <td class="max-w-md truncate px-2 py-2.5 text-white/60" :title="rule.clients">
+                                {{ rule.clients }}
+                            </td>
                             <td class="px-2 py-2.5 text-right">
                                 <button
                                     type="button"
@@ -141,13 +151,18 @@ function submitRaw() {
                             </td>
                         </tr>
                         <tr v-if="rules.length === 0">
-                            <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada rule aktif di kedua file.</td>
+                            <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                Tidak ada rule aktif di kedua file.
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
 
-            <form class="mt-5 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4" @submit.prevent="confirmAdd = true">
+            <form
+                class="mt-5 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4"
+                @submit.prevent="confirmAdd = true"
+            >
                 <label class="block">
                     <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">File</span>
                     <select v-model="newFile" class="glass-input w-36 font-mono text-xs">
@@ -157,11 +172,23 @@ function submitRaw() {
                 </label>
                 <label class="block">
                     <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Daemon</span>
-                    <input v-model="newDaemon" type="text" placeholder="ALL atau sshd" spellcheck="false" class="glass-input w-40 font-mono text-xs" />
+                    <input
+                        v-model="newDaemon"
+                        type="text"
+                        placeholder="ALL atau sshd"
+                        spellcheck="false"
+                        class="glass-input w-40 font-mono text-xs"
+                    />
                 </label>
                 <label class="block min-w-52 flex-1">
                     <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Klien</span>
-                    <input v-model="newClients" type="text" placeholder="192.0.2.0/255.255.255.0 atau .example.co.id" spellcheck="false" class="glass-input font-mono text-xs" />
+                    <input
+                        v-model="newClients"
+                        type="text"
+                        placeholder="192.0.2.0/255.255.255.0 atau .example.co.id"
+                        spellcheck="false"
+                        class="glass-input font-mono text-xs"
+                    />
                 </label>
                 <button
                     type="submit"
@@ -203,7 +230,11 @@ function submitRaw() {
         </div>
         <p v-if="errors.content" class="text-xs text-rose-300">{{ errors.content }}</p>
 
-        <div v-if="confirmAdd" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmAdd = false">
+        <div
+            v-if="confirmAdd"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmAdd = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Tambah rule?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/70">
@@ -211,31 +242,78 @@ function submitRaw() {
                 </p>
                 <p class="mt-1 font-mono text-[11px] text-white/35">ke /etc/hosts.{{ newFile }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmAdd = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitAdd">Tambah rule</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmAdd = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitAdd"
+                    >
+                        Tambah rule
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="deleteTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="deleteTarget = null">
+        <div
+            v-if="deleteTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="deleteTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus rule?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/70">{{ deleteTarget.raw }}</p>
                 <p class="mt-1 font-mono text-[11px] text-white/35">dari /etc/hosts.{{ deleteTarget.file }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDelete">Hapus rule</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDelete"
+                    >
+                        Hapus rule
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="rawTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="rawTarget = null">
+        <div
+            v-if="rawTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="rawTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Simpan hosts.{{ rawTarget }}?</h2>
-                <p class="mt-2 text-sm text-white/50">Setiap baris harus berformat <span class="font-mono text-white/75">daemon: klien</span>. Cadangan .bak.panel-* dibuat.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Setiap baris harus berformat <span class="font-mono text-white/75">daemon: klien</span>. Cadangan
+                    .bak.panel-* dibuat.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="rawTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitRaw">Simpan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="rawTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitRaw"
+                    >
+                        Simpan
+                    </button>
                 </div>
             </section>
         </div>

@@ -44,7 +44,10 @@ function formatBytes(bytes: number): string {
             <dl class="grid gap-3 text-sm sm:grid-cols-2">
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Status (log_bin)</dt>
-                    <dd class="mt-2 font-mono text-sm font-semibold" :class="binlog.enabled ? 'text-emerald-300' : 'text-amber-300'">
+                    <dd
+                        class="mt-2 font-mono text-sm font-semibold"
+                        :class="binlog.enabled ? 'text-emerald-300' : 'text-amber-300'"
+                    >
                         {{ binlog.enabled ? 'ON' : 'OFF' }}
                     </dd>
                 </div>
@@ -69,7 +72,11 @@ function formatBytes(bytes: number): string {
 
         <GlassCard title="File Binary Log">
             <ul v-if="binlog.files.length > 0" class="divide-y divide-white/5 font-mono text-xs">
-                <li v-for="file in binlog.files" :key="file.name" class="flex justify-between px-2 py-2.5 transition hover:bg-white/[0.03]">
+                <li
+                    v-for="file in binlog.files"
+                    :key="file.name"
+                    class="flex justify-between px-2 py-2.5 transition hover:bg-white/[0.03]"
+                >
                     <span class="text-white/70">{{ file.name }}</span>
                     <span class="text-white/40">{{ formatBytes(file.size) }}</span>
                 </li>

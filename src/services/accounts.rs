@@ -111,10 +111,7 @@ pub fn find_group(name: &str) -> Option<LocalGroup> {
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
-        && name
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+        && name.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '_')
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
@@ -129,21 +126,13 @@ pub async fn change_password(username: &str, password: &str) -> bool {
     run_helper(&["change-password", username], Some(&line)).await
 }
 
-pub async fn create_user(
-    username: &str,
-    gecos: &str,
-    shell: &str,
-    create_home: bool,
-    password: Option<&str>,
-) -> bool {
+pub async fn create_user(username: &str, gecos: &str, shell: &str, create_home: bool, password: Option<&str>) -> bool {
     let homeflag = if create_home { "1" } else { "0" };
-    let line = password.filter(|value| !value.is_empty()).map(|value| format!("{username}:{value}\n"));
+    let line = password
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("{username}:{value}\n"));
 
-    run_helper(
-        &["create-user", username, gecos, shell, homeflag],
-        line.as_deref(),
-    )
-    .await
+    run_helper(&["create-user", username, gecos, shell, homeflag], line.as_deref()).await
 }
 
 pub async fn delete_user(username: &str, delete_home: bool) -> bool {
@@ -171,10 +160,10 @@ async fn run_helper(args: &[&str], stdin_data: Option<&str>) -> bool {
         return false;
     };
 
-    if let Some(data) = stdin_data {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(data.as_bytes()).await;
-        }
+    if let Some(data) = stdin_data
+        && let Some(mut stdin) = child.stdin.take()
+    {
+        let _ = stdin.write_all(data.as_bytes()).await;
     }
 
     child.wait().await.map(|status| status.success()).unwrap_or(false)

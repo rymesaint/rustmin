@@ -50,9 +50,7 @@ const props = defineProps<Props>();
 
 const viewMode = ref<'data' | 'properties'>('data');
 
-const selectedTableInfo = computed(() =>
-    props.tables.find((entry) => entry.name === props.selectedTable),
-);
+const selectedTableInfo = computed(() => props.tables.find((entry) => entry.name === props.selectedTable));
 
 const dbOptions = props.databases.map((db) => ({ value: db.name, label: db.name }));
 const tableOptions = props.tables.map((table) => ({ value: table.name, label: table.name }));
@@ -62,7 +60,11 @@ function selectDatabase(name: string) {
 }
 
 function selectTable(table: string) {
-    router.get('/mysql/data', { db: props.selectedDb ?? undefined, table }, { preserveState: true, preserveScroll: true });
+    router.get(
+        '/mysql/data',
+        { db: props.selectedDb ?? undefined, table },
+        { preserveState: true, preserveScroll: true },
+    );
 }
 
 function changePage(delta: number) {
@@ -193,14 +195,20 @@ function submitDeleteRow() {
                         <button
                             type="button"
                             class="rounded-md px-2.5 py-1 transition"
-                            :class="viewMode === 'properties' ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'"
+                            :class="
+                                viewMode === 'properties' ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'
+                            "
                             @click="viewMode = 'properties'"
                         >
                             Properti Kolom
                         </button>
                     </div>
                     <span v-if="viewMode === 'data'" class="text-xs text-white/30">
-                        {{ pk.length === 1 ? `PK: ${pk[0]} — klik sel untuk mengedit` : 'Tanpa PK tunggal — hanya lihat' }}
+                        {{
+                            pk.length === 1
+                                ? `PK: ${pk[0]} — klik sel untuk mengedit`
+                                : 'Tanpa PK tunggal — hanya lihat'
+                        }}
                     </span>
                 </div>
             </template>
@@ -208,15 +216,21 @@ function submitDeleteRow() {
                 <dl v-if="selectedTableInfo" class="grid gap-3 text-sm sm:grid-cols-3">
                     <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3">
                         <dt class="text-[11px] uppercase tracking-wider text-white/35">Jenis</dt>
-                        <dd class="mt-1 font-mono text-xs text-white/80">{{ selectedTableInfo.table_type }} · {{ selectedTableInfo.engine || '—' }}</dd>
+                        <dd class="mt-1 font-mono text-xs text-white/80">
+                            {{ selectedTableInfo.table_type }} · {{ selectedTableInfo.engine || '—' }}
+                        </dd>
                     </div>
                     <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3">
                         <dt class="text-[11px] uppercase tracking-wider text-white/35">Perkiraan baris</dt>
-                        <dd class="mt-1 font-mono text-xs text-white/80">{{ selectedTableInfo.rows.toLocaleString('id-ID') }}</dd>
+                        <dd class="mt-1 font-mono text-xs text-white/80">
+                            {{ selectedTableInfo.rows.toLocaleString('id-ID') }}
+                        </dd>
                     </div>
                     <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3">
                         <dt class="text-[11px] uppercase tracking-wider text-white/35">Index / Ukuran</dt>
-                        <dd class="mt-1 font-mono text-xs text-white/80">{{ selectedTableInfo.indexes }} · {{ selectedTableInfo.size_mb.toFixed(2) }} MB</dd>
+                        <dd class="mt-1 font-mono text-xs text-white/80">
+                            {{ selectedTableInfo.indexes }} · {{ selectedTableInfo.size_mb.toFixed(2) }} MB
+                        </dd>
                     </div>
                 </dl>
 
@@ -236,16 +250,24 @@ function submitDeleteRow() {
                             <tr v-for="column in columns" :key="column.name" class="transition hover:bg-white/[0.03]">
                                 <td class="px-2 py-2.5 text-white/80">
                                     {{ column.name }}
-                                    <span v-if="column.key === 'PRI'" class="ml-1 rounded-md border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">PK</span>
+                                    <span
+                                        v-if="column.key === 'PRI'"
+                                        class="ml-1 rounded-md border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300"
+                                        >PK</span
+                                    >
                                 </td>
                                 <td class="px-2 py-2.5 text-white/60">{{ column.column_type }}</td>
                                 <td class="px-2 py-2.5 text-white/50">{{ column.nullable }}</td>
                                 <td class="px-2 py-2.5 text-white/50">{{ column.key || '—' }}</td>
-                                <td class="max-w-56 truncate px-2 py-2.5 text-white/50" :title="column.default">{{ column.default || '—' }}</td>
+                                <td class="max-w-56 truncate px-2 py-2.5 text-white/50" :title="column.default">
+                                    {{ column.default || '—' }}
+                                </td>
                                 <td class="px-2 py-2.5 text-white/50">{{ column.extra || '—' }}</td>
                             </tr>
                             <tr v-if="columns.length === 0">
-                                <td colspan="6" class="px-2 py-6 text-center text-white/30">Tidak ada informasi kolom.</td>
+                                <td colspan="6" class="px-2 py-6 text-center text-white/30">
+                                    Tidak ada informasi kolom.
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -256,7 +278,11 @@ function submitDeleteRow() {
                 <table class="w-full min-w-max text-left text-xs">
                     <thead>
                         <tr class="border-b border-white/10 text-white/35">
-                            <th v-for="column in columns" :key="column.name" class="whitespace-nowrap px-2 py-2 font-medium">
+                            <th
+                                v-for="column in columns"
+                                :key="column.name"
+                                class="whitespace-nowrap px-2 py-2 font-medium"
+                            >
                                 {{ column.name }}
                                 <span v-if="column.key === 'PRI'" class="text-amber-300">PK</span>
                             </th>
@@ -334,7 +360,13 @@ function submitDeleteRow() {
                 </p>
                 <textarea v-model="cellForm.value" rows="4" class="glass-editor mt-4 resize-y" />
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="editCell = null">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="editCell = null"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="cellForm.processing"
@@ -355,11 +387,24 @@ function submitDeleteRow() {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus baris?</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Baris dengan {{ pk[0] }} = <span class="font-mono text-white/80">{{ deleteRowTarget.pkValue }}</span> akan dihapus permanen.
+                    Baris dengan {{ pk[0] }} =
+                    <span class="font-mono text-white/80">{{ deleteRowTarget.pkValue }}</span> akan dihapus permanen.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteRowTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDeleteRow">Hapus baris</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteRowTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDeleteRow"
+                    >
+                        Hapus baris
+                    </button>
                 </div>
             </section>
         </div>

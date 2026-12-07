@@ -390,11 +390,11 @@ pub async fn write_config(path: &str, content: &str) -> bool {
         return false;
     };
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if stdin.write_all(content.as_bytes()).await.is_err() {
-            let _ = child.kill().await;
-            return false;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && stdin.write_all(content.as_bytes()).await.is_err()
+    {
+        let _ = child.kill().await;
+        return false;
     }
 
     child.wait().await.map(|status| status.success()).unwrap_or(false)
@@ -434,9 +434,7 @@ pub fn awstats_domains() -> Vec<String> {
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
-            let domain = name
-                .strip_prefix("awstats.")?
-                .strip_suffix(".conf")?;
+            let domain = name.strip_prefix("awstats.")?.strip_suffix(".conf")?;
 
             (!domain.is_empty() && domain != "conf").then(|| domain.to_string())
         })
@@ -486,9 +484,7 @@ pub fn valid_server_name(name: &str) -> bool {
                 && label.len() <= 63
                 && !label.starts_with('-')
                 && !label.ends_with('-')
-                && label
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-')
+                && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         })
 }
 
@@ -544,7 +540,10 @@ pub fn setup_log_path(module_id: &str) -> Option<std::path::PathBuf> {
 pub fn valid_package_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
-        && name.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '.' | '-'))

@@ -275,7 +275,10 @@ function capitalize(value: string): string {
                     </button>
                 </div>
                 <span class="text-xs text-white/30">{{ filtered.length }} paket</span>
-                <span v-if="selected.length > 0" class="rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-xs text-indigo-200">
+                <span
+                    v-if="selected.length > 0"
+                    class="rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-xs text-indigo-200"
+                >
                     {{ selected.length }} dipilih
                 </span>
                 <div class="ml-auto flex flex-wrap items-center gap-2">
@@ -314,7 +317,11 @@ function capitalize(value: string): string {
                                     type="checkbox"
                                     class="h-4 w-4 glass-check"
                                     :checked="allFilteredSelected"
-                                    :title="allFilteredSelected ? 'Batalkan pilihan semua hasil filter' : 'Pilih semua hasil filter'"
+                                    :title="
+                                        allFilteredSelected
+                                            ? 'Batalkan pilihan semua hasil filter'
+                                            : 'Pilih semua hasil filter'
+                                    "
                                     @change="toggleSelectAllFiltered"
                                 />
                             </th>
@@ -353,9 +360,7 @@ function capitalize(value: string): string {
                             </td>
                         </tr>
                         <tr v-if="filtered.length === 0">
-                            <td colspan="6" class="px-2 py-6 text-center text-white/30">
-                                Tidak ada paket yang cocok.
-                            </td>
+                            <td colspan="6" class="px-2 py-6 text-center text-white/30">Tidak ada paket yang cocok.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -369,9 +374,7 @@ function capitalize(value: string): string {
                 >
                     Tampilkan lebih banyak
                 </button>
-                <span class="text-xs text-white/30">
-                    {{ visible.length }} dari {{ filtered.length }}
-                </span>
+                <span class="text-xs text-white/30"> {{ visible.length }} dari {{ filtered.length }} </span>
             </div>
         </GlassCard>
 
@@ -383,7 +386,10 @@ function capitalize(value: string): string {
                         :key="repo.line + index"
                         class="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3 transition hover:border-white/20"
                     >
-                        <p class="break-all font-mono text-xs leading-relaxed" :class="repo.enabled ? 'text-white/70' : 'text-white/30'">
+                        <p
+                            class="break-all font-mono text-xs leading-relaxed"
+                            :class="repo.enabled ? 'text-white/70' : 'text-white/30'"
+                        >
                             {{ repo.line }}
                         </p>
                         <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -442,7 +448,9 @@ function capitalize(value: string): string {
 
             <GlassCard title="Jadwal update otomatis">
                 <form class="space-y-4" @submit.prevent="saveSchedule">
-                    <label class="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 transition hover:border-white/20">
+                    <label
+                        class="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 transition hover:border-white/20"
+                    >
                         <span>
                             <span class="block text-sm font-medium text-white/80">Update package lists</span>
                             <span class="mt-0.5 block text-xs text-white/40">
@@ -456,18 +464,16 @@ function capitalize(value: string): string {
                         />
                     </label>
 
-                    <label class="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 transition hover:border-white/20">
+                    <label
+                        class="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 transition hover:border-white/20"
+                    >
                         <span>
                             <span class="block text-sm font-medium text-white/80">Unattended upgrades</span>
                             <span class="mt-0.5 block text-xs text-white/40">
                                 Terapkan update keamanan tanpa intervensi.
                             </span>
                         </span>
-                        <input
-                            v-model="scheduleForm.unattended"
-                            type="checkbox"
-                            class="h-5 w-5 shrink-0 glass-check"
-                        />
+                        <input v-model="scheduleForm.unattended" type="checkbox" class="h-5 w-5 shrink-0 glass-check" />
                     </label>
 
                     <label class="block rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
@@ -494,10 +500,14 @@ function capitalize(value: string): string {
 
                 <p class="mt-4 text-xs leading-relaxed text-white/30">
                     Saat ini server menjalankan update lists:
-                    <span class="text-white/60">{{ schedule.update_lists_enabled ? (schedule.update_lists ? 'aktif' : 'nonaktif') : 'tidak diatur' }}</span>,
-                    unattended upgrades:
-                    <span class="text-white/60">{{ schedule.unattended_enabled ? (schedule.unattended ? 'aktif' : 'nonaktif') : 'tidak diatur' }}</span>,
-                    autoclean interval: <span class="text-white/60">{{ schedule.autoclean }}</span> hari.
+                    <span class="text-white/60">{{
+                        schedule.update_lists_enabled ? (schedule.update_lists ? 'aktif' : 'nonaktif') : 'tidak diatur'
+                    }}</span
+                    >, unattended upgrades:
+                    <span class="text-white/60">{{
+                        schedule.unattended_enabled ? (schedule.unattended ? 'aktif' : 'nonaktif') : 'tidak diatur'
+                    }}</span
+                    >, autoclean interval: <span class="text-white/60">{{ schedule.autoclean }}</span> hari.
                 </p>
             </GlassCard>
         </div>
@@ -514,7 +524,9 @@ function capitalize(value: string): string {
                     menyebabkan gangguan sesaat. Proses berjalan di background.
                 </p>
 
-                <ul class="mt-4 max-h-56 space-y-1 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] p-3 font-mono text-xs">
+                <ul
+                    class="mt-4 max-h-56 space-y-1 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] p-3 font-mono text-xs"
+                >
                     <li
                         v-for="pkg in selectedPackages"
                         :key="pkg.name + pkg.suite"
@@ -564,7 +576,7 @@ function capitalize(value: string): string {
                 <pre
                     ref="upgradePre"
                     class="glass-scroll mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70"
-                >{{ upgradeLines.join('\n') || 'Menunggu output…' }}</pre>
+                    >{{ upgradeLines.join('\n') || 'Menunggu output…' }}</pre>
             </section>
         </div>
     </AppLayout>

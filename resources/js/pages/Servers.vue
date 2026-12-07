@@ -57,7 +57,9 @@ defineProps<Props>();
                     >
                         <span
                             class="h-1.5 w-1.5 rounded-full"
-                            :class="module.active ? 'bg-emerald-400' : module.installed ? 'bg-amber-400' : 'bg-white/25'"
+                            :class="
+                                module.active ? 'bg-emerald-400' : module.installed ? 'bg-amber-400' : 'bg-white/25'
+                            "
                         />
                         {{ !module.installed ? 'Belum Setup' : module.status }}
                     </span>
@@ -74,7 +76,9 @@ defineProps<Props>();
             <Link href="/awstats" class="glass-card group p-5 transition hover:border-white/25">
                 <div class="flex items-start justify-between gap-3">
                     <h2 class="font-semibold leading-snug">AWStats Reporting</h2>
-                    <span class="shrink-0 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-white/50">
+                    <span
+                        class="shrink-0 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-white/50"
+                    >
                         laporan
                     </span>
                 </div>

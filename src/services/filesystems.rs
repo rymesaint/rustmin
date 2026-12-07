@@ -24,7 +24,9 @@ pub struct FstabEntry {
 
 pub async fn mounts() -> Vec<Mount> {
     let output = Command::new("df")
-        .args(["-hT", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay"])
+        .args([
+            "-hT", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay",
+        ])
         .output()
         .await;
 

@@ -56,10 +56,7 @@ pub fn valid_name(name: &str) -> bool {
         && !name.starts_with('.')
         && !name.contains("..")
         && !name.contains('/')
-        && name
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphanumeric())
+        && name.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
@@ -101,10 +98,10 @@ async fn run_with_stdin(args: &[&str], content: &str) -> bool {
         return false;
     };
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if !content.is_empty() {
-            let _ = stdin.write_all(content.as_bytes()).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && !content.is_empty()
+    {
+        let _ = stdin.write_all(content.as_bytes()).await;
     }
 
     child.wait().await.map(|status| status.success()).unwrap_or(false)

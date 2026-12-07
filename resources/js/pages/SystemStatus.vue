@@ -150,28 +150,46 @@ const INFO: { label: string; value: string }[] = [
             <GlassCard title="CPU">
                 <p class="text-3xl font-semibold">{{ metrics.cpu.toFixed(1) }}%</p>
                 <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-                    <div class="h-full rounded-full transition-all duration-700" :class="barColor(metrics.cpu)" :style="{ width: `${Math.min(100, metrics.cpu)}%` }" />
+                    <div
+                        class="h-full rounded-full transition-all duration-700"
+                        :class="barColor(metrics.cpu)"
+                        :style="{ width: `${Math.min(100, metrics.cpu)}%` }"
+                    />
                 </div>
             </GlassCard>
             <GlassCard title="Memori">
                 <p class="text-3xl font-semibold">{{ metrics.memory.percent.toFixed(1) }}%</p>
-                <p class="mt-1 text-xs text-white/40">{{ metrics.memory.used_mb }} / {{ metrics.memory.total_mb }} MB</p>
+                <p class="mt-1 text-xs text-white/40">
+                    {{ metrics.memory.used_mb }} / {{ metrics.memory.total_mb }} MB
+                </p>
                 <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-                    <div class="h-full rounded-full transition-all duration-700" :class="barColor(metrics.memory.percent)" :style="{ width: `${Math.min(100, metrics.memory.percent)}%` }" />
+                    <div
+                        class="h-full rounded-full transition-all duration-700"
+                        :class="barColor(metrics.memory.percent)"
+                        :style="{ width: `${Math.min(100, metrics.memory.percent)}%` }"
+                    />
                 </div>
             </GlassCard>
             <GlassCard title="Swap">
                 <p class="text-3xl font-semibold">{{ metrics.swap.percent.toFixed(1) }}%</p>
                 <p class="mt-1 text-xs text-white/40">{{ metrics.swap.used_mb }} / {{ metrics.swap.total_mb }} MB</p>
                 <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-                    <div class="h-full rounded-full transition-all duration-700" :class="barColor(metrics.swap.percent)" :style="{ width: `${Math.min(100, metrics.swap.percent)}%` }" />
+                    <div
+                        class="h-full rounded-full transition-all duration-700"
+                        :class="barColor(metrics.swap.percent)"
+                        :style="{ width: `${Math.min(100, metrics.swap.percent)}%` }"
+                    />
                 </div>
             </GlassCard>
             <GlassCard title="Disk (/)">
                 <p class="text-3xl font-semibold">{{ metrics.disk.percent.toFixed(1) }}%</p>
                 <p class="mt-1 text-xs text-white/40">{{ metrics.disk.used_mb }} / {{ metrics.disk.total_mb }} MB</p>
                 <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-                    <div class="h-full rounded-full transition-all duration-700" :class="barColor(metrics.disk.percent)" :style="{ width: `${Math.min(100, metrics.disk.percent)}%` }" />
+                    <div
+                        class="h-full rounded-full transition-all duration-700"
+                        :class="barColor(metrics.disk.percent)"
+                        :style="{ width: `${Math.min(100, metrics.disk.percent)}%` }"
+                    />
                 </div>
             </GlassCard>
         </div>
@@ -188,7 +206,9 @@ const INFO: { label: string; value: string }[] = [
                         <dd class="mt-0.5 text-sm text-white/80">{{ item.value }}</dd>
                     </div>
                 </dl>
-                <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Versi perangkat lunak</h3>
+                <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                    Versi perangkat lunak
+                </h3>
                 <ul class="divide-y divide-white/5 text-xs">
                     <li v-for="v in versions" :key="v.label" class="flex items-center justify-between gap-3 py-2">
                         <span class="text-white/55">{{ v.label }}</span>
@@ -200,17 +220,25 @@ const INFO: { label: string; value: string }[] = [
 
             <GlassCard title="Status Layanan">
                 <template #actions>
-                    <span class="text-xs text-white/30">{{ services.filter((s) => s.active).length }}/{{ services.length }} aktif</span>
+                    <span class="text-xs text-white/30"
+                        >{{ services.filter((s) => s.active).length }}/{{ services.length }} aktif</span
+                    >
                 </template>
                 <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <li
                         v-for="service in services"
                         :key="service.name"
                         class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
-                        :class="service.active ? 'border-emerald-400/15 bg-emerald-400/[0.06]' : 'border-rose-400/15 bg-rose-400/[0.06]'"
+                        :class="
+                            service.active
+                                ? 'border-emerald-400/15 bg-emerald-400/[0.06]'
+                                : 'border-rose-400/15 bg-rose-400/[0.06]'
+                        "
                     >
                         <span class="truncate font-mono text-white/75">{{ service.name }}</span>
-                        <span class="shrink-0" :class="service.active ? 'text-emerald-300' : 'text-rose-300'">{{ service.status }}</span>
+                        <span class="shrink-0" :class="service.active ? 'text-emerald-300' : 'text-rose-300'">{{
+                            service.status
+                        }}</span>
                     </li>
                 </ul>
             </GlassCard>
@@ -237,7 +265,11 @@ const INFO: { label: string; value: string }[] = [
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
-                            <tr v-for="(port, index) in ports" :key="`${port.address}-${port.port}-${index}`" class="transition hover:bg-white/[0.03]">
+                            <tr
+                                v-for="(port, index) in ports"
+                                :key="`${port.address}-${port.port}-${index}`"
+                                class="transition hover:bg-white/[0.03]"
+                            >
                                 <td class="px-2 py-2 text-cyan-200">{{ port.port }}</td>
                                 <td class="px-2 py-2 text-white/60">{{ port.address }}</td>
                                 <td class="px-2 py-2 text-white/50">{{ port.service || '—' }}</td>
@@ -262,11 +294,17 @@ const INFO: { label: string; value: string }[] = [
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
-                            <tr v-for="process in processes" :key="process.pid" class="transition hover:bg-white/[0.03]">
+                            <tr
+                                v-for="process in processes"
+                                :key="process.pid"
+                                class="transition hover:bg-white/[0.03]"
+                            >
                                 <td class="px-2 py-2 text-white/50">{{ process.pid }}</td>
                                 <td class="px-2 py-2 text-cyan-300">{{ process.cpu }}</td>
                                 <td class="px-2 py-2 text-fuchsia-300/80">{{ process.memory }}</td>
-                                <td class="max-w-64 truncate px-2 py-2 text-white/65" :title="process.name">{{ process.name }}</td>
+                                <td class="max-w-64 truncate px-2 py-2 text-white/65" :title="process.name">
+                                    {{ process.name }}
+                                </td>
                             </tr>
                             <tr v-if="processes.length === 0">
                                 <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada data proses.</td>
@@ -292,7 +330,9 @@ const INFO: { label: string; value: string }[] = [
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
                             <tr v-for="disk in disks" :key="disk.mount" class="transition hover:bg-white/[0.03]">
-                                <td class="max-w-44 truncate px-2 py-2 text-white/65" :title="disk.filesystem">{{ disk.filesystem }}</td>
+                                <td class="max-w-44 truncate px-2 py-2 text-white/65" :title="disk.filesystem">
+                                    {{ disk.filesystem }}
+                                </td>
                                 <td class="px-2 py-2 text-white/60">{{ disk.size }}</td>
                                 <td class="px-2 py-2 text-white/60">{{ disk.used }} ({{ disk.percent }})</td>
                                 <td class="px-2 py-2 text-white/60">{{ disk.available }}</td>
@@ -315,7 +355,9 @@ const INFO: { label: string; value: string }[] = [
                     </li>
                     <li v-if="network.length === 0" class="py-3 text-white/30">Tidak ada data jaringan.</li>
                 </ul>
-                <h3 class="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Login terakhir</h3>
+                <h3 class="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                    Login terakhir
+                </h3>
                 <ul class="space-y-1 font-mono text-[11px] text-white/45">
                     <li v-for="(login, index) in logins" :key="index">{{ login }}</li>
                     <li v-if="logins.length === 0" class="text-white/30">Tidak ada riwayat login.</li>

@@ -31,16 +31,18 @@ pub const SYSTEM_DATABASES: [&str; 4] = ["mysql", "sys", "information_schema", "
 
 const CACHE_TTL: Duration = Duration::from_secs(60);
 static DATABASES_CACHE: Mutex<Option<(Instant, Vec<DatabaseInfo>)>> = Mutex::new(None);
-static TABLES_CACHE: Mutex<Option<HashMap<String, (Instant, Vec<TableInfo>)>>> = Mutex::new(None);
+type CachedTables = HashMap<String, (Instant, Vec<TableInfo>)>;
+
+static TABLES_CACHE: Mutex<Option<CachedTables>> = Mutex::new(None);
 
 pub fn invalidate_cache() {
     if let Ok(mut cache) = DATABASES_CACHE.lock() {
         *cache = None;
     }
-    if let Ok(mut cache) = TABLES_CACHE.lock() {
-        if let Some(map) = cache.as_mut() {
-            map.clear();
-        }
+    if let Ok(mut cache) = TABLES_CACHE.lock()
+        && let Some(map) = cache.as_mut()
+    {
+        map.clear();
     }
 }
 
@@ -147,27 +149,30 @@ pub async fn ping() -> String {
 }
 
 pub async fn databases() -> Vec<DatabaseInfo> {
-    if let Ok(cache) = DATABASES_CACHE.lock() {
-        if let Some((at, value)) = cache.as_ref() {
-            if at.elapsed() < CACHE_TTL {
-                return value.clone();
-            }
-        }
+    if let Ok(cache) = DATABASES_CACHE.lock()
+        && let Some((at, value)) = cache.as_ref()
+        && at.elapsed() < CACHE_TTL
+    {
+        return value.clone();
     }
 
-    let databases: Vec<DatabaseInfo> = lines(&["dbs"]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 5 {
-            return None;
-        }
-        Some(DatabaseInfo {
-            name: f[0].to_string(),
-            tables: f[1].parse().unwrap_or(0),
-            views: f[2].parse().unwrap_or(0),
-            indexes: f[3].parse().unwrap_or(0),
-            size_mb: f[4].parse().unwrap_or(0.0),
+    let databases: Vec<DatabaseInfo> = lines(&["dbs"])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 5 {
+                return None;
+            }
+            Some(DatabaseInfo {
+                name: f[0].to_string(),
+                tables: f[1].parse().unwrap_or(0),
+                views: f[2].parse().unwrap_or(0),
+                indexes: f[3].parse().unwrap_or(0),
+                size_mb: f[4].parse().unwrap_or(0.0),
+            })
         })
-    }).collect();
+        .collect();
 
     if let Ok(mut cache) = DATABASES_CACHE.lock() {
         *cache = Some((Instant::now(), databases.clone()));
@@ -181,31 +186,33 @@ pub async fn tables(db: &str) -> Vec<TableInfo> {
         return Vec::new();
     }
 
-    if let Ok(cache) = TABLES_CACHE.lock() {
-        if let Some(map) = cache.as_ref() {
-            if let Some((at, value)) = map.get(db) {
-                if at.elapsed() < CACHE_TTL {
-                    return value.clone();
-                }
-            }
-        }
+    if let Ok(cache) = TABLES_CACHE.lock()
+        && let Some(map) = cache.as_ref()
+        && let Some((at, value)) = map.get(db)
+        && at.elapsed() < CACHE_TTL
+    {
+        return value.clone();
     }
 
-    let tables: Vec<TableInfo> = lines(&["tables", db]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 7 {
-            return None;
-        }
-        Some(TableInfo {
-            name: f[0].to_string(),
-            table_type: f[1].to_string(),
-            engine: f[2].to_string(),
-            size_mb: f[3].parse().unwrap_or(0.0),
-            rows: f[4].parse().unwrap_or(0),
-            collation: f[5].to_string(),
-            indexes: f[6].parse().unwrap_or(0),
+    let tables: Vec<TableInfo> = lines(&["tables", db])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 7 {
+                return None;
+            }
+            Some(TableInfo {
+                name: f[0].to_string(),
+                table_type: f[1].to_string(),
+                engine: f[2].to_string(),
+                size_mb: f[3].parse().unwrap_or(0.0),
+                rows: f[4].parse().unwrap_or(0),
+                collation: f[5].to_string(),
+                indexes: f[6].parse().unwrap_or(0),
+            })
         })
-    }).collect();
+        .collect();
 
     if let Ok(mut cache) = TABLES_CACHE.lock() {
         let map = cache.get_or_insert_with(HashMap::new);
@@ -220,20 +227,24 @@ pub async fn columns(db: &str, table: &str) -> Vec<ColumnInfo> {
         return Vec::new();
     }
 
-    lines(&["columns", db, table]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 6 {
-            return None;
-        }
-        Some(ColumnInfo {
-            name: f[0].to_string(),
-            column_type: f[1].to_string(),
-            nullable: f[2].to_string(),
-            key: f[3].to_string(),
-            default: f[4].to_string(),
-            extra: f[5].to_string(),
+    lines(&["columns", db, table])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 6 {
+                return None;
+            }
+            Some(ColumnInfo {
+                name: f[0].to_string(),
+                column_type: f[1].to_string(),
+                nullable: f[2].to_string(),
+                key: f[3].to_string(),
+                default: f[4].to_string(),
+                extra: f[5].to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 pub async fn primary_key(db: &str, table: &str) -> Vec<String> {
@@ -337,17 +348,21 @@ pub async fn drop_database(name: &str) -> bool {
 }
 
 pub async fn users() -> Vec<DbUser> {
-    lines(&["users"]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 3 {
-            return None;
-        }
-        Some(DbUser {
-            user: f[0].to_string(),
-            host: f[1].to_string(),
-            plugin: f[2].to_string(),
+    lines(&["users"])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 3 {
+                return None;
+            }
+            Some(DbUser {
+                user: f[0].to_string(),
+                host: f[1].to_string(),
+                plugin: f[2].to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 pub async fn grants(user: &str, host: &str) -> Vec<String> {
@@ -379,6 +394,7 @@ pub async fn drop_user(user: &str, host: &str) -> bool {
     ok(&["drop-user", user, host]).await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn grant(
     user: &str,
     host: &str,
@@ -531,18 +547,18 @@ pub async fn ssl() -> SslInfo {
         }
     }
 
-    if !info.cert.is_empty() && std::path::Path::new(&info.cert).exists() {
-        if let Ok(output) = Command::new("openssl")
+    if !info.cert.is_empty()
+        && std::path::Path::new(&info.cert).exists()
+        && let Ok(output) = Command::new("openssl")
             .args(["x509", "-noout", "-enddate", "-in", &info.cert])
             .output()
             .await
-        {
-            info.cert_expiry = String::from_utf8_lossy(&output.stdout)
-                .trim()
-                .trim_start_matches("notAfter=")
-                .trim()
-                .to_string();
-        }
+    {
+        info.cert_expiry = String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .trim_start_matches("notAfter=")
+            .trim()
+            .to_string();
     }
 
     info
@@ -589,7 +605,10 @@ async fn ok(args: &[&str]) -> bool {
 }
 
 async fn ok_with_stdin(args: &[&str], stdin_data: &str) -> bool {
-    run(args, Some(stdin_data)).await.map(|(status, _, _)| status).unwrap_or(false)
+    run(args, Some(stdin_data))
+        .await
+        .map(|(status, _, _)| status)
+        .unwrap_or(false)
 }
 
 async fn run(args: &[&str], stdin_data: Option<&str>) -> Option<(bool, String, String)> {
@@ -602,10 +621,10 @@ async fn run(args: &[&str], stdin_data: Option<&str>) -> Option<(bool, String, S
 
     let mut child = cmd.spawn().ok()?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(data) = stdin_data {
-            let _ = stdin.write_all(data.as_bytes()).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data.as_bytes()).await;
     }
 
     let output = child.wait_with_output().await.ok()?;
@@ -689,7 +708,7 @@ pub fn list_dumps() -> Vec<DumpInfo> {
         })
         .collect();
 
-    dumps.sort_by(|a, b| b.modified.cmp(&a.modified));
+    dumps.sort_by_key(|item| std::cmp::Reverse(item.modified));
     dumps
 }
 

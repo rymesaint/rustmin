@@ -51,10 +51,7 @@ pub async fn run(cwd: &str, command: &str) -> Option<RunResult> {
     let marker = "\n__PANEL_EXIT__:";
     let (body, exit_code) = match text.rfind(marker) {
         Some(index) => {
-            let code: i32 = text[index + marker.len()..]
-                .trim()
-                .parse()
-                .unwrap_or(-1);
+            let code: i32 = text[index + marker.len()..].trim().parse().unwrap_or(-1);
             (text[..index].to_string(), code)
         }
         None => (text, -1),

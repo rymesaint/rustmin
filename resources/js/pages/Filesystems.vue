@@ -17,7 +17,7 @@ interface Mount {
 }
 
 interface FstabEntry {
-    spec: String;
+    spec: string;
     mount: string;
     fstype: string;
     options: string;
@@ -67,7 +67,6 @@ function confirm() {
     <Head title="Disk and Network File Systems" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Disk & Network File Systems" subtitle="Storage">
-
         <GlassCard title="File system terpasang">
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[820px] text-left text-xs">
@@ -83,7 +82,11 @@ function confirm() {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 font-mono">
-                        <tr v-for="mount in mounts" :key="mount.filesystem + mount.mount" class="transition hover:bg-white/[0.03]">
+                        <tr
+                            v-for="mount in mounts"
+                            :key="mount.filesystem + mount.mount"
+                            class="transition hover:bg-white/[0.03]"
+                        >
                             <td class="max-w-64 truncate px-2 py-2.5 text-white/70" :title="mount.filesystem">
                                 {{ mount.filesystem }}
                             </td>

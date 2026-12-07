@@ -146,9 +146,7 @@ async function submitCreate() {
     backupBusy.value = true;
 
     try {
-        const tokenEntry = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
 
         const body = new URLSearchParams({
@@ -205,7 +203,6 @@ function submitDelete() {
     <Head title="File System Backup" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="File System Backup" subtitle="Backup">
-
         <GlassCard title="Buat backup baru">
             <form class="space-y-4" @submit.prevent="confirmCreate = true">
                 <div>
@@ -251,7 +248,12 @@ function submitDelete() {
                         <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">
                             Label (opsional)
                         </span>
-                        <input v-model="form.label" type="text" placeholder="mis. sebelum-upgrade" class="glass-input text-xs" />
+                        <input
+                            v-model="form.label"
+                            type="text"
+                            placeholder="mis. sebelum-upgrade"
+                            class="glass-input text-xs"
+                        />
                     </label>
                     <button
                         type="submit"
@@ -266,7 +268,9 @@ function submitDelete() {
 
         <GlassCard title="Backup yang tersedia">
             <template #actions>
-                <span class="text-xs text-white/30">{{ backups.length }} file · Jadwalkan lewat Cron Jobs bila perlu</span>
+                <span class="text-xs text-white/30"
+                    >{{ backups.length }} file · Jadwalkan lewat Cron Jobs bila perlu</span
+                >
             </template>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[640px] text-left text-xs">
@@ -395,7 +399,9 @@ function submitDelete() {
                     >
                         Naik
                     </button>
-                    <p class="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-white/70">
+                    <p
+                        class="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-white/70"
+                    >
                         {{ browsePath }}
                     </p>
                 </div>
@@ -403,7 +409,10 @@ function submitDelete() {
                 <p v-if="browseError" class="mt-3 text-xs text-rose-300">{{ browseError }}</p>
                 <p v-else-if="browseLoading" class="mt-3 text-xs text-white/40">Memuat…</p>
 
-                <ul v-else class="glass-scroll mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] p-2">
+                <ul
+                    v-else
+                    class="glass-scroll mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] p-2"
+                >
                     <li v-for="entry in browseEntries" :key="entry.path">
                         <button
                             v-if="entry.is_dir"
@@ -411,8 +420,18 @@ function submitDelete() {
                             class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-mono text-xs text-white/80 transition hover:bg-white/10"
                             @click="loadBrowse(entry.path)"
                         >
-                            <svg class="h-4 w-4 shrink-0 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke-linejoin="round" />
+                            <svg
+                                class="h-4 w-4 shrink-0 text-indigo-300"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"
+                                    stroke-linejoin="round"
+                                />
                             </svg>
                             <span class="truncate">{{ entry.name }}/</span>
                         </button>
@@ -459,7 +478,7 @@ function submitDelete() {
                 <pre
                     ref="backupPre"
                     class="glass-scroll mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70"
-                >{{ backupLines.join('\n') || 'Menunggu output…' }}</pre>
+                    >{{ backupLines.join('\n') || 'Menunggu output…' }}</pre>
             </section>
         </div>
     </AppLayout>

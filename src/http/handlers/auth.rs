@@ -41,11 +41,7 @@ pub async fn show() -> Page {
     inertia::render("auth/Login", props! {})
 }
 
-pub async fn login(
-    webmin: Section<Webmin>,
-    session: Session,
-    Valid(form): Valid<Login>,
-) -> laravel::Result<Redirect> {
+pub async fn login(webmin: Section<Webmin>, session: Session, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
     match webmin::verify_login(&webmin, &form.username, &form.password, None).await? {
         LoginOutcome::Success => {
             if settings::require_2fa().await && !settings::user_has_totp(&form.username).await {
@@ -93,13 +89,7 @@ pub async fn verify_two_factor(
 
     let mut pending: PendingLogin = crypt::decrypt(&encrypted)?;
 
-    let outcome = webmin::verify_login(
-        &webmin,
-        &pending.username,
-        &pending.password,
-        Some(&form.twofactor),
-    )
-    .await?;
+    let outcome = webmin::verify_login(&webmin, &pending.username, &pending.password, Some(&form.twofactor)).await?;
 
     if let LoginOutcome::Success = outcome {
         session.forget(PENDING_LOGIN);
@@ -142,7 +132,10 @@ async fn sign_in(session: &Session, username: &str) -> laravel::Result<Redirect>
     };
 
     let mut user = user;
-    update!(user { last_login_at: laravel::now() }).await?;
+    update!(user {
+        last_login_at: laravel::now()
+    })
+    .await?;
 
     session.regenerate()?;
     session.put("webmin_user", username);

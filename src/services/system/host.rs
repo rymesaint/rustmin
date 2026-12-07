@@ -115,12 +115,7 @@ pub async fn processes() -> Vec<Process> {
             let memory = parts.next()?.to_string();
             let name = parts.collect::<Vec<_>>().join(" ");
 
-            Some(Process {
-                pid,
-                name,
-                cpu,
-                memory,
-            })
+            Some(Process { pid, name, cpu, memory })
         })
         .take(8)
         .collect()
@@ -190,9 +185,7 @@ pub async fn network_interfaces() -> Vec<NetworkInterface> {
 }
 
 fn interface_state(name: &str) -> String {
-    read(&format!("/sys/class/net/{name}/operstate"))
-        .trim()
-        .to_string()
+    read(&format!("/sys/class/net/{name}/operstate")).trim().to_string()
 }
 
 #[derive(Serialize)]
@@ -208,15 +201,7 @@ pub struct DiskUsage {
 pub async fn disks() -> Vec<DiskUsage> {
     let output = tokio::process::Command::new("df")
         .args([
-            "-hP",
-            "-x",
-            "tmpfs",
-            "-x",
-            "devtmpfs",
-            "-x",
-            "squashfs",
-            "-x",
-            "overlay",
+            "-hP", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay",
         ])
         .output()
         .await;

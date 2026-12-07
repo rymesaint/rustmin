@@ -17,14 +17,54 @@ pub struct SettingDef {
 
 pub fn schema() -> Vec<SettingDef> {
     vec![
-        SettingDef { directive: "GRUB_DEFAULT", label: "Default boot entry", kind: "text", options: vec![] },
-        SettingDef { directive: "GRUB_TIMEOUT", label: "Timeout (detik, -1 = tunggu)", kind: "number", options: vec![] },
-        SettingDef { directive: "GRUB_TIMEOUT_STYLE", label: "Timeout style", kind: "select", options: vec!["hidden".into(), "menu".into(), "countdown".into()] },
-        SettingDef { directive: "GRUB_CMDLINE_LINUX_DEFAULT", label: "Kernel args (semua kecuali recovery)", kind: "text", options: vec![] },
-        SettingDef { directive: "GRUB_CMDLINE_LINUX", label: "Kernel args (umum)", kind: "text", options: vec![] },
-        SettingDef { directive: "GRUB_TERMINAL", label: "Terminal", kind: "select", options: vec!["console".into(), "serial".into(), "console serial".into()] },
-        SettingDef { directive: "GRUB_DISABLE_LINUX_UUID", label: "Disable linux UUID", kind: "select", options: vec!["true".into(), "false".into()] },
-        SettingDef { directive: "GRUB_GFXMODE", label: "Graphics mode", kind: "text", options: vec![] },
+        SettingDef {
+            directive: "GRUB_DEFAULT",
+            label: "Default boot entry",
+            kind: "text",
+            options: vec![],
+        },
+        SettingDef {
+            directive: "GRUB_TIMEOUT",
+            label: "Timeout (detik, -1 = tunggu)",
+            kind: "number",
+            options: vec![],
+        },
+        SettingDef {
+            directive: "GRUB_TIMEOUT_STYLE",
+            label: "Timeout style",
+            kind: "select",
+            options: vec!["hidden".into(), "menu".into(), "countdown".into()],
+        },
+        SettingDef {
+            directive: "GRUB_CMDLINE_LINUX_DEFAULT",
+            label: "Kernel args (semua kecuali recovery)",
+            kind: "text",
+            options: vec![],
+        },
+        SettingDef {
+            directive: "GRUB_CMDLINE_LINUX",
+            label: "Kernel args (umum)",
+            kind: "text",
+            options: vec![],
+        },
+        SettingDef {
+            directive: "GRUB_TERMINAL",
+            label: "Terminal",
+            kind: "select",
+            options: vec!["console".into(), "serial".into(), "console serial".into()],
+        },
+        SettingDef {
+            directive: "GRUB_DISABLE_LINUX_UUID",
+            label: "Disable linux UUID",
+            kind: "select",
+            options: vec!["true".into(), "false".into()],
+        },
+        SettingDef {
+            directive: "GRUB_GFXMODE",
+            label: "Graphics mode",
+            kind: "text",
+            options: vec![],
+        },
     ]
 }
 
@@ -40,12 +80,7 @@ pub fn validate_value(directive: &str, value: &str) -> bool {
 
     match def.kind {
         "select" => value.is_empty() || def.options.iter().any(|option| option == value),
-        "number" => {
-            value.is_empty()
-                || value
-                    .parse::<i32>()
-                    .is_ok_and(|n| (-1..=3600).contains(&n))
-        }
+        "number" => value.is_empty() || value.parse::<i32>().is_ok_and(|n| (-1..=3600).contains(&n)),
         _ => match directive {
             "GRUB_DEFAULT" => {
                 value.is_empty()
@@ -55,19 +90,15 @@ pub fn validate_value(directive: &str, value: &str) -> bool {
                         .chars()
                         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '.' | ',' | ':' | '-'))
             }
-            "GRUB_CMDLINE_LINUX_DEFAULT" | "GRUB_CMDLINE_LINUX" => {
-                value.chars().all(|c| {
-                    c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '.' | ',' | ':' | '=' | '/' | '-')
-                })
-            }
+            "GRUB_CMDLINE_LINUX_DEFAULT" | "GRUB_CMDLINE_LINUX" => value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '.' | ',' | ':' | '=' | '/' | '-')),
             "GRUB_GFXMODE" => {
-                value.is_empty()
-                    || value == "auto"
-                    || {
-                        let parts: Vec<&str> = value.split('x').collect();
-                        (parts.len() == 2 || parts.len() == 3)
-                            && parts.iter().all(|part| part.parse::<u32>().is_ok_and(|n| n >= 1))
-                    }
+                value.is_empty() || value == "auto" || {
+                    let parts: Vec<&str> = value.split('x').collect();
+                    (parts.len() == 2 || parts.len() == 3)
+                        && parts.iter().all(|part| part.parse::<u32>().is_ok_and(|n| n >= 1))
+                }
             }
             _ => false,
         },
@@ -116,7 +147,9 @@ pub async fn set_value(directive: &str, value: &str) -> bool {
 }
 
 pub async fn write_defaults(content: &str) -> bool {
-    !content.trim().is_empty() && content.len() <= 256 * 1024 && run_stdin(&["write-defaults"], content.as_bytes()).await
+    !content.trim().is_empty()
+        && content.len() <= 256 * 1024
+        && run_stdin(&["write-defaults"], content.as_bytes()).await
 }
 
 pub async fn regenerate() -> bool {
@@ -166,7 +199,10 @@ async fn run(args: &[&str]) -> (bool, String) {
         .await;
 
     match output {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }

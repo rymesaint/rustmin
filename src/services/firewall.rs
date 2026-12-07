@@ -49,11 +49,7 @@ pub fn valid_source(value: &str) -> bool {
 }
 
 fn family_cmd(base: &str, ipv6: bool) -> String {
-    if ipv6 {
-        format!("{base}6")
-    } else {
-        base.to_string()
-    }
+    if ipv6 { format!("{base}6") } else { base.to_string() }
 }
 
 pub fn valid_dport(value: &str) -> bool {
@@ -101,10 +97,10 @@ pub async fn list(table: &str, ipv6: bool) -> Vec<Chain> {
             });
         } else if let Some(rest) = line.strip_prefix("-A ") {
             let mut parts = rest.splitn(2, ' ');
-            if let (Some(chain_name), Some(spec)) = (parts.next(), parts.next()) {
-                if let Some(chain) = chains.iter_mut().find(|c| c.name == chain_name) {
-                    chain.rules.push(spec.trim().to_string());
-                }
+            if let (Some(chain_name), Some(spec)) = (parts.next(), parts.next())
+                && let Some(chain) = chains.iter_mut().find(|c| c.name == chain_name)
+            {
+                chain.rules.push(spec.trim().to_string());
             }
         }
     }
@@ -112,7 +108,15 @@ pub async fn list(table: &str, ipv6: bool) -> Vec<Chain> {
     chains
 }
 
-pub async fn add_rule(table: &str, chain: &str, target: &str, proto: &str, source: &str, dport: &str, ipv6: bool) -> bool {
+pub async fn add_rule(
+    table: &str,
+    chain: &str,
+    target: &str,
+    proto: &str,
+    source: &str,
+    dport: &str,
+    ipv6: bool,
+) -> bool {
     valid_table(table)
         && valid_chain(chain)
         && valid_target(target)

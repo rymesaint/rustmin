@@ -139,7 +139,9 @@ function submitReload() {
                 <div>
                     <p class="text-sm text-white/70">
                         Status:
-                        <span :class="running ? 'text-emerald-300' : 'text-rose-300'">{{ running ? 'running' : 'tidak berjalan' }}</span>
+                        <span :class="running ? 'text-emerald-300' : 'text-rose-300'">{{
+                            running ? 'running' : 'tidak berjalan'
+                        }}</span>
                         · Zona default: <span class="font-mono text-white/85">{{ defaultZone }}</span>
                     </p>
                     <p class="mt-1 text-xs text-white/40">
@@ -148,7 +150,9 @@ function submitReload() {
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Zona default baru</span>
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Zona default baru</span
+                        >
                         <select v-model="defaultZonePick" class="glass-input w-40 font-mono text-xs">
                             <option v-for="zone in zones" :key="zone.zone" :value="zone.zone">{{ zone.zone }}</option>
                         </select>
@@ -178,7 +182,11 @@ function submitReload() {
                     :key="zone.zone"
                     type="button"
                     class="rounded-lg border px-3 py-2 font-mono text-xs transition"
-                    :class="zone.zone === selectedName ? 'border-indigo-400/40 bg-indigo-400/15 text-white' : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'"
+                    :class="
+                        zone.zone === selectedName
+                            ? 'border-indigo-400/40 bg-indigo-400/15 text-white'
+                            : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'
+                    "
                     @click="selectedName = zone.zone"
                 >
                     {{ zone.zone }}<span v-if="zone.active" class="text-emerald-300"> ●</span>
@@ -191,14 +199,28 @@ function submitReload() {
                 <div class="mb-4 flex flex-wrap gap-2 text-[11px]">
                     <span
                         class="rounded-full px-2.5 py-1"
-                        :class="selected.active ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border border-white/10 bg-white/5 text-white/40'"
+                        :class="
+                            selected.active
+                                ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                                : 'border border-white/10 bg-white/5 text-white/40'
+                        "
                     >
-                        {{ selected.active ? `aktif${selected.interfaces.length ? ` · ${selected.interfaces.join(', ')}` : ''}` : 'tidak aktif' }}
+                        {{
+                            selected.active
+                                ? `aktif${selected.interfaces.length ? ` · ${selected.interfaces.join(', ')}` : ''}`
+                                : 'tidak aktif'
+                        }}
                     </span>
-                    <span v-if="selected.zone === defaultZone" class="rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-indigo-200">
+                    <span
+                        v-if="selected.zone === defaultZone"
+                        class="rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-indigo-200"
+                    >
                         zona default
                     </span>
-                    <span v-if="selected.target" class="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-white/50">
+                    <span
+                        v-if="selected.target"
+                        class="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-white/50"
+                    >
                         target: {{ selected.target }}
                     </span>
                 </div>
@@ -211,13 +233,30 @@ function submitReload() {
                         class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-white/70"
                     >
                         {{ service }}
-                        <button type="button" class="text-rose-300 transition hover:text-white" title="Hapus layanan" @click="removeTarget = { kind: 'service', item: service }">×</button>
+                        <button
+                            type="button"
+                            class="text-rose-300 transition hover:text-white"
+                            title="Hapus layanan"
+                            @click="removeTarget = { kind: 'service', item: service }"
+                        >
+                            ×
+                        </button>
                     </span>
                     <span v-if="selected.services.length === 0" class="text-xs text-white/30">Tidak ada layanan.</span>
                 </div>
                 <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="submitAddService">
-                    <input v-model="newService" type="text" placeholder="nama layanan, mis. https" spellcheck="false" class="glass-input w-52 font-mono text-xs" />
-                    <button type="submit" :disabled="!newService.trim()" class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50">
+                    <input
+                        v-model="newService"
+                        type="text"
+                        placeholder="nama layanan, mis. https"
+                        spellcheck="false"
+                        class="glass-input w-52 font-mono text-xs"
+                    />
+                    <button
+                        type="submit"
+                        :disabled="!newService.trim()"
+                        class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50"
+                    >
                         Tambah layanan
                     </button>
                     <p v-if="errors.item" class="w-full text-xs text-rose-300">{{ errors.item }}</p>
@@ -231,23 +270,42 @@ function submitReload() {
                         class="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/20 bg-cyan-400/[0.08] px-2.5 py-1 font-mono text-[11px] text-cyan-200"
                     >
                         {{ port }}
-                        <button type="button" class="text-rose-300 transition hover:text-white" title="Tutup port" @click="removeTarget = { kind: 'port', item: port }">×</button>
+                        <button
+                            type="button"
+                            class="text-rose-300 transition hover:text-white"
+                            title="Tutup port"
+                            @click="removeTarget = { kind: 'port', item: port }"
+                        >
+                            ×
+                        </button>
                     </span>
                     <span v-if="selected.ports.length === 0" class="text-xs text-white/30">Tidak ada port khusus.</span>
                 </div>
                 <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="submitAddPort">
-                    <input v-model="newPort" type="text" placeholder="443 atau 8000-9000" spellcheck="false" class="glass-input w-44 font-mono text-xs" />
+                    <input
+                        v-model="newPort"
+                        type="text"
+                        placeholder="443 atau 8000-9000"
+                        spellcheck="false"
+                        class="glass-input w-44 font-mono text-xs"
+                    />
                     <select v-model="newPortProto" class="glass-input w-24 font-mono text-xs">
                         <option value="tcp">tcp</option>
                         <option value="udp">udp</option>
                     </select>
-                    <button type="submit" :disabled="!newPort.trim()" class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50">
+                    <button
+                        type="submit"
+                        :disabled="!newPort.trim()"
+                        class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50"
+                    >
                         Buka port
                     </button>
                     <p v-if="errors.port" class="w-full text-xs text-rose-300">{{ errors.port }}</p>
                 </form>
 
-                <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Sumber (source)</h3>
+                <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                    Sumber (source)
+                </h3>
                 <div class="flex flex-wrap gap-1.5">
                     <span
                         v-for="source in selected.sources"
@@ -255,13 +313,32 @@ function submitReload() {
                         class="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-400/20 bg-fuchsia-400/[0.08] px-2.5 py-1 font-mono text-[11px] text-fuchsia-200"
                     >
                         {{ source }}
-                        <button type="button" class="text-rose-300 transition hover:text-white" title="Hapus sumber" @click="removeTarget = { kind: 'source', item: source }">×</button>
+                        <button
+                            type="button"
+                            class="text-rose-300 transition hover:text-white"
+                            title="Hapus sumber"
+                            @click="removeTarget = { kind: 'source', item: source }"
+                        >
+                            ×
+                        </button>
                     </span>
-                    <span v-if="selected.sources.length === 0" class="text-xs text-white/30">Tidak ada sumber khusus (zona berlaku untuk semua antarmuka terikat).</span>
+                    <span v-if="selected.sources.length === 0" class="text-xs text-white/30"
+                        >Tidak ada sumber khusus (zona berlaku untuk semua antarmuka terikat).</span
+                    >
                 </div>
                 <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="submitAddSource">
-                    <input v-model="newSource" type="text" placeholder="192.0.2.0/24" spellcheck="false" class="glass-input w-52 font-mono text-xs" />
-                    <button type="submit" :disabled="!newSource.trim()" class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50">
+                    <input
+                        v-model="newSource"
+                        type="text"
+                        placeholder="192.0.2.0/24"
+                        spellcheck="false"
+                        class="glass-input w-52 font-mono text-xs"
+                    />
+                    <button
+                        type="submit"
+                        :disabled="!newSource.trim()"
+                        class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-50"
+                    >
                         Tambah sumber
                     </button>
                     <p v-if="errors.source" class="w-full text-xs text-rose-300">{{ errors.source }}</p>
@@ -269,7 +346,11 @@ function submitReload() {
             </GlassCard>
         </template>
 
-        <div v-if="removeTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="removeTarget = null">
+        <div
+            v-if="removeTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="removeTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus dari zona?</h2>
                 <p class="mt-2 text-sm text-white/50">
@@ -278,13 +359,29 @@ function submitReload() {
                     setelah firewalld dimuat ulang.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="removeTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitRemove">Hapus</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="removeTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitRemove"
+                    >
+                        Hapus
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmDefault" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmDefault = false">
+        <div
+            v-if="confirmDefault"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmDefault = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Ubah zona default?</h2>
                 <p class="mt-2 text-sm text-white/50">
@@ -292,19 +389,49 @@ function submitReload() {
                     tanpa zona terikat akan memakai zona ini.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmDefault = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitDefaultZone">Terapkan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmDefault = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitDefaultZone"
+                    >
+                        Terapkan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmReload" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmReload = false">
+        <div
+            v-if="confirmReload"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmReload = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Reload firewalld?</h2>
-                <p class="mt-2 text-sm text-white/50">Konfigurasi permanen diterapkan ulang. Koneksi aktif umumnya tetap, sesi mungkin terputus sesaat.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Konfigurasi permanen diterapkan ulang. Koneksi aktif umumnya tetap, sesi mungkin terputus sesaat.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmReload = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:brightness-110" @click="submitReload">Reload</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmReload = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:brightness-110"
+                        @click="submitReload"
+                    >
+                        Reload
+                    </button>
                 </div>
             </section>
         </div>

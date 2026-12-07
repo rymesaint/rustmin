@@ -127,8 +127,16 @@ function submitUninstall() {
 
             <form class="mb-4 flex flex-wrap items-end gap-2" @submit.prevent="submitInstall">
                 <label class="block min-w-56 flex-1 sm:max-w-sm">
-                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Install modul CPAN</span>
-                    <input v-model="installForm.module" type="text" placeholder="Mis. Mojolicious atau DBD::mysql" spellcheck="false" class="glass-input font-mono text-xs" />
+                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                        >Install modul CPAN</span
+                    >
+                    <input
+                        v-model="installForm.module"
+                        type="text"
+                        placeholder="Mis. Mojolicious atau DBD::mysql"
+                        spellcheck="false"
+                        class="glass-input font-mono text-xs"
+                    />
                 </label>
                 <button
                     type="submit"
@@ -174,7 +182,8 @@ function submitUninstall() {
 
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <p class="text-xs text-white/40">
-                    Halaman {{ currentPage }} dari {{ totalPages }} · menampilkan {{ paged.length }} dari {{ filtered.length }} modul
+                    Halaman {{ currentPage }} dari {{ totalPages }} · menampilkan {{ paged.length }} dari
+                    {{ filtered.length }} modul
                 </p>
                 <div class="flex gap-2">
                     <button
@@ -204,19 +213,44 @@ function submitUninstall() {
 
         <GlassCard v-if="showLog" :title="`Log: ${logTitle}`">
             <template #actions>
-                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">Tutup</button>
+                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">
+                    Tutup
+                </button>
             </template>
-            <pre ref="logPre" class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed">{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
+            <pre
+                ref="logPre"
+                class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed"
+                >{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
         </GlassCard>
 
-        <div v-if="uninstallTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="uninstallTarget = null">
+        <div
+            v-if="uninstallTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="uninstallTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Uninstall modul?</h2>
-                <p class="mt-2 font-mono text-sm text-white/80">{{ uninstallTarget.name }} <span class="text-white/40">{{ uninstallTarget.version }}</span></p>
-                <p class="mt-2 text-sm leading-relaxed text-white/50">File modul CPAN ini akan dihapus. Aplikasi yang memakainya bisa berhenti bekerja.</p>
+                <p class="mt-2 font-mono text-sm text-white/80">
+                    {{ uninstallTarget.name }} <span class="text-white/40">{{ uninstallTarget.version }}</span>
+                </p>
+                <p class="mt-2 text-sm leading-relaxed text-white/50">
+                    File modul CPAN ini akan dihapus. Aplikasi yang memakainya bisa berhenti bekerja.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="uninstallTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitUninstall">Uninstall</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="uninstallTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitUninstall"
+                    >
+                        Uninstall
+                    </button>
                 </div>
             </section>
         </div>

@@ -78,7 +78,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
             @click="toggle"
             @keydown.escape="open = false"
         >
-            <span class="truncate" :class="selectedLabel ? '' : 'text-white/25'">{{ selectedLabel || placeholder }}</span>
+            <span class="truncate" :class="selectedLabel ? '' : 'text-white/25'">{{
+                selectedLabel || placeholder
+            }}</span>
             <svg
                 class="h-4 w-4 shrink-0 text-white/40 transition-transform duration-200"
                 :class="open ? 'rotate-180' : ''"

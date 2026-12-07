@@ -1,7 +1,7 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use serde::Serialize;
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::services::{logrotate, system};
 
@@ -64,7 +64,10 @@ pub async fn save(session: Session, Valid(form): Valid<SaveConfig>) -> laravel::
     tracing::info!(actor = %actor(&session), target = %name, ok, "logrotate save");
 
     match ok {
-        true => Ok(Redirect::back().with("status", format!("Konfigurasi {name} disimpan setelah validasi logrotate."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("Konfigurasi {name} disimpan setelah validasi logrotate."),
+        )),
         false => invalid!(content => "Validasi logrotate gagal. Periksa isi konfigurasi."),
     }
 }

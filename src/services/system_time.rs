@@ -216,7 +216,10 @@ async fn run(args: &[&str]) -> (bool, String) {
         .await;
 
     match output {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }

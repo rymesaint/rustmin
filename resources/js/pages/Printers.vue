@@ -199,16 +199,44 @@ function submitCancel() {
             <GlassCard title="Status CUPS">
                 <template #actions>
                     <div class="flex gap-1.5">
-                        <button type="button" class="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-400/20" @click="serviceTarget = 'start'">Start</button>
-                        <button type="button" class="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 transition hover:bg-amber-400/20" @click="serviceTarget = 'restart'">Restart</button>
-                        <button type="button" class="rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20" @click="serviceTarget = 'stop'">Stop</button>
+                        <button
+                            type="button"
+                            class="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-400/20"
+                            @click="serviceTarget = 'start'"
+                        >
+                            Start
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 transition hover:bg-amber-400/20"
+                            @click="serviceTarget = 'restart'"
+                        >
+                            Restart
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                            @click="serviceTarget = 'stop'"
+                        >
+                            Stop
+                        </button>
                     </div>
                 </template>
                 <p class="text-sm text-white/70">
-                    Layanan cups: <span class="font-mono" :class="serviceStatus === 'active' ? 'text-emerald-300' : 'text-white/45'">{{ serviceStatus || '—' }}</span>
-                    <span v-if="defaultPrinter"> · Default: <span class="font-mono text-white/85">{{ defaultPrinter }}</span></span>
+                    Layanan cups:
+                    <span
+                        class="font-mono"
+                        :class="serviceStatus === 'active' ? 'text-emerald-300' : 'text-white/45'"
+                        >{{ serviceStatus || '—' }}</span
+                    >
+                    <span v-if="defaultPrinter">
+                        · Default: <span class="font-mono text-white/85">{{ defaultPrinter }}</span></span
+                    >
                 </p>
-                <pre v-if="statusText" class="glass-editor mt-3 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px]">{{ statusText }}</pre>
+                <pre
+                    v-if="statusText"
+                    class="glass-editor mt-3 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px]"
+                    >{{ statusText }}</pre>
             </GlassCard>
 
             <GlassCard title="Printer">
@@ -226,44 +254,112 @@ function submitCancel() {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
-                            <tr v-for="printer in printers" :key="printer.name" class="transition hover:bg-white/[0.03]">
+                            <tr
+                                v-for="printer in printers"
+                                :key="printer.name"
+                                class="transition hover:bg-white/[0.03]"
+                            >
                                 <td class="px-2 py-2.5 text-white/80">
                                     {{ printer.name }}
-                                    <span v-if="printer.name === defaultPrinter" class="ml-1 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-1.5 py-0.5 text-[9px] text-indigo-200">default</span>
+                                    <span
+                                        v-if="printer.name === defaultPrinter"
+                                        class="ml-1 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-1.5 py-0.5 text-[9px] text-indigo-200"
+                                        >default</span
+                                    >
                                 </td>
-                                <td class="max-w-72 truncate px-2 py-2.5 text-white/55" :title="printer.state">{{ printer.state.replace(`printer ${printer.name} `, '') }}</td>
-                                <td class="max-w-56 truncate px-2 py-2.5 text-cyan-200/80" :title="printer.uri">{{ printer.uri || '—' }}</td>
+                                <td class="max-w-72 truncate px-2 py-2.5 text-white/55" :title="printer.state">
+                                    {{ printer.state.replace(`printer ${printer.name} `, '') }}
+                                </td>
+                                <td class="max-w-56 truncate px-2 py-2.5 text-cyan-200/80" :title="printer.uri">
+                                    {{ printer.uri || '—' }}
+                                </td>
                                 <td class="px-2 py-2.5">
                                     <div class="flex flex-wrap justify-end gap-1">
-                                        <button v-if="!printer.enabled" type="button" class="rounded-md border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 text-[11px] text-emerald-300 transition hover:bg-emerald-400/20" @click="printerTarget = { printer, action: 'enable' }">Enable</button>
-                                        <button v-else type="button" class="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-[11px] text-amber-200 transition hover:bg-amber-400/20" @click="printerTarget = { printer, action: 'disable' }">Disable</button>
-                                        <button v-if="printer.name !== defaultPrinter" type="button" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white" @click="printerTarget = { printer, action: 'default' }">Jadikan default</button>
-                                        <button type="button" class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[11px] text-rose-300 transition hover:bg-rose-400/20" @click="printerTarget = { printer, action: 'delete' }">Hapus…</button>
+                                        <button
+                                            v-if="!printer.enabled"
+                                            type="button"
+                                            class="rounded-md border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 text-[11px] text-emerald-300 transition hover:bg-emerald-400/20"
+                                            @click="printerTarget = { printer, action: 'enable' }"
+                                        >
+                                            Enable
+                                        </button>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            class="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-[11px] text-amber-200 transition hover:bg-amber-400/20"
+                                            @click="printerTarget = { printer, action: 'disable' }"
+                                        >
+                                            Disable
+                                        </button>
+                                        <button
+                                            v-if="printer.name !== defaultPrinter"
+                                            type="button"
+                                            class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white"
+                                            @click="printerTarget = { printer, action: 'default' }"
+                                        >
+                                            Jadikan default
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[11px] text-rose-300 transition hover:bg-rose-400/20"
+                                            @click="printerTarget = { printer, action: 'delete' }"
+                                        >
+                                            Hapus…
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
                             <tr v-if="printers.length === 0">
-                                <td colspan="4" class="px-2 py-6 text-center text-white/30">Belum ada printer terdaftar.</td>
+                                <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                    Belum ada printer terdaftar.
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
-                <form class="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-3" @submit.prevent="confirmAdd = true">
+                <form
+                    class="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-3"
+                    @submit.prevent="confirmAdd = true"
+                >
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Nama printer</span>
-                        <input v-model="newName" type="text" placeholder="OfficePrinter" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <input
+                            v-model="newName"
+                            type="text"
+                            placeholder="OfficePrinter"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Device URI</span>
-                        <input v-model="newUri" type="text" placeholder="ipp://192.0.2.10/ipp/print" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <input
+                            v-model="newUri"
+                            type="text"
+                            placeholder="ipp://192.0.2.10/ipp/print"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Model / PPD (opsional)</span>
-                        <input v-model="newModel" type="text" placeholder="everywhere" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Model / PPD (opsional)</span
+                        >
+                        <input
+                            v-model="newModel"
+                            type="text"
+                            placeholder="everywhere"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <div class="sm:col-span-3">
-                        <button type="submit" :disabled="!newName.trim() || !newUri.trim()" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60">
+                        <button
+                            type="submit"
+                            :disabled="!newName.trim() || !newUri.trim()"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        >
                             Tambah printer…
                         </button>
                         <p v-if="errors.name" class="mt-2 text-xs text-rose-300">{{ errors.name }}</p>
@@ -287,56 +383,118 @@ function submitCancel() {
                             <span class="text-white/40">{{ job.rank }}</span> · {{ job.id }} · {{ job.owner }}
                             <span class="text-white/45">{{ job.title }}</span>
                         </span>
-                        <button type="button" class="shrink-0 rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[10px] font-medium text-rose-300 transition hover:bg-rose-400/20" @click="cancelTarget = job">
+                        <button
+                            type="button"
+                            class="shrink-0 rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[10px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                            @click="cancelTarget = job"
+                        >
                             Batalkan
                         </button>
                     </div>
-                    <p v-if="entry.jobs.length === 0" class="py-3 text-center text-white/30">Tidak ada pekerjaan dalam antrean.</p>
+                    <p v-if="entry.jobs.length === 0" class="py-3 text-center text-white/30">
+                        Tidak ada pekerjaan dalam antrean.
+                    </p>
                 </div>
             </GlassCard>
         </template>
 
         <GlassCard v-if="showLog" title="Log: Instalasi CUPS">
             <template #actions>
-                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">Tutup</button>
+                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">
+                    Tutup
+                </button>
             </template>
-            <pre ref="logPre" class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed">{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
+            <pre
+                ref="logPre"
+                class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed"
+                >{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
         </GlassCard>
 
-        <div v-if="confirmSetup" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmSetup = false">
+        <div
+            v-if="confirmSetup"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmSetup = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Install CUPS?</h2>
-                <p class="mt-2 text-sm text-white/50">Paket <span class="font-mono text-white/80">cups</span> dipasang via apt di background dengan log langsung.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Paket <span class="font-mono text-white/80">cups</span> dipasang via apt di background dengan log
+                    langsung.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmSetup = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitSetup">Install CUPS</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmSetup = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitSetup"
+                    >
+                        Install CUPS
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="serviceTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="serviceTarget = null">
+        <div
+            v-if="serviceTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="serviceTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">{{ serviceTarget }} layanan CUPS?</h2>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="serviceTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitService">Jalankan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="serviceTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitService"
+                    >
+                        Jalankan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="printerTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="printerTarget = null">
+        <div
+            v-if="printerTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="printerTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">
                     {{ printerTarget.action === 'delete' ? 'Hapus printer?' : `${printerTarget.action} printer?` }}
                 </h2>
                 <p class="mt-2 font-mono text-sm text-white/80">{{ printerTarget.printer.name }}</p>
-                <p v-if="printerTarget.action === 'delete'" class="mt-2 text-sm text-amber-200/80">Printer dihapus dari CUPS dan antreannya dibatalkan.</p>
+                <p v-if="printerTarget.action === 'delete'" class="mt-2 text-sm text-amber-200/80">
+                    Printer dihapus dari CUPS dan antreannya dibatalkan.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="printerTarget = null">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="printerTarget = null"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         class="rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-lg transition hover:brightness-110"
-                        :class="printerTarget.action === 'delete' ? 'bg-rose-500 shadow-rose-500/25' : 'bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 shadow-indigo-500/25'"
+                        :class="
+                            printerTarget.action === 'delete'
+                                ? 'bg-rose-500 shadow-rose-500/25'
+                                : 'bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 shadow-indigo-500/25'
+                        "
                         @click="submitPrinterAction"
                     >
                         Jalankan
@@ -345,26 +503,59 @@ function submitCancel() {
             </section>
         </div>
 
-        <div v-if="confirmAdd" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmAdd = false">
+        <div
+            v-if="confirmAdd"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmAdd = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Tambah printer?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/70">
-                    {{ newName.trim() }} → {{ newUri.trim() }}<span v-if="newModel.trim()"> · {{ newModel.trim() }}</span>
+                    {{ newName.trim() }} → {{ newUri.trim()
+                    }}<span v-if="newModel.trim()"> · {{ newModel.trim() }}</span>
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmAdd = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitAdd">Tambah printer</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmAdd = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitAdd"
+                    >
+                        Tambah printer
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="cancelTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="cancelTarget = null">
+        <div
+            v-if="cancelTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="cancelTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Batalkan pekerjaan cetak?</h2>
                 <p class="mt-2 font-mono text-sm text-white/80">{{ cancelTarget.id }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="cancelTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitCancel">Batalkan pekerjaan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="cancelTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitCancel"
+                    >
+                        Batalkan pekerjaan
+                    </button>
                 </div>
             </section>
         </div>

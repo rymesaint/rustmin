@@ -119,10 +119,7 @@ pub async fn logical_volumes() -> Vec<LogicalVolume> {
 }
 
 pub async fn pvcreate(devices: &[String]) -> bool {
-    !devices.is_empty()
-        && devices.len() <= 16
-        && devices.iter().all(|dev| valid_device(dev))
-        && okpv(devices).await
+    !devices.is_empty() && devices.len() <= 16 && devices.iter().all(|dev| valid_device(dev)) && okpv(devices).await
 }
 
 async fn okpv(devices: &[String]) -> bool {
@@ -144,7 +141,10 @@ pub async fn vgcreate(name: &str, devices: &[String]) -> bool {
 }
 
 pub async fn lvcreate_size(vg: &str, name: &str, size_mb: &str) -> bool {
-    valid_name(vg) && valid_name(name) && parse_size_mb(size_mb).is_some() && ok(&["lvcreate-size", vg, name, size_mb.trim()]).await
+    valid_name(vg)
+        && valid_name(name)
+        && parse_size_mb(size_mb).is_some()
+        && ok(&["lvcreate-size", vg, name, size_mb.trim()]).await
 }
 
 pub async fn lvcreate_percent(vg: &str, name: &str, percent: &str) -> bool {
@@ -161,7 +161,10 @@ pub async fn vgremove(vg: &str) -> bool {
 }
 
 pub async fn lvextend(vg: &str, name: &str, size_mb: &str) -> bool {
-    valid_name(vg) && valid_name(name) && parse_size_mb(size_mb).is_some() && ok(&["lvextend", vg, name, size_mb.trim()]).await
+    valid_name(vg)
+        && valid_name(name)
+        && parse_size_mb(size_mb).is_some()
+        && ok(&["lvextend", vg, name, size_mb.trim()]).await
 }
 
 async fn ok(args: &[&str]) -> bool {
@@ -177,7 +180,10 @@ async fn run(args: &[&str]) -> (bool, String) {
         .await;
 
     match output {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }

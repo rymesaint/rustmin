@@ -159,7 +159,10 @@ pub async fn table_save(session: Session, Valid(form): Valid<TableSaveForm>) -> 
     let ok = nis::table_write(&map, &form.content).await;
     tracing::info!(actor = %actor(&session), map, ok, "nis table save");
     match ok {
-        true => Ok(Redirect::back().with("status", format!("Map {map} disimpan. Jalankan Buat ulang map agar berlaku."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("Map {map} disimpan. Jalankan Buat ulang map agar berlaku."),
+        )),
         false => invalid!(map => "Penyimpanan map gagal."),
     }
 }

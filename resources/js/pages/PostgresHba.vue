@@ -49,7 +49,6 @@ const form = useForm({
 const confirmAdd = ref(false);
 const deleteTarget = ref<HbaRule | null>(null);
 
-
 const clusterOptions = computed(() =>
     props.clusters.map((cluster) => ({
         value: cluster.version,
@@ -94,7 +93,9 @@ function addressLabel(rule: HbaRule): string {
     if (!rule.address) {
         return '—';
     }
-    return rule.netmask && rule.netmask !== '0.0.0.0' && rule.netmask !== '::' ? `${rule.address}/${rule.netmask}` : rule.address;
+    return rule.netmask && rule.netmask !== '0.0.0.0' && rule.netmask !== '::'
+        ? `${rule.address}/${rule.netmask}`
+        : rule.address;
 }
 </script>
 
@@ -102,7 +103,6 @@ function addressLabel(rule: HbaRule): string {
     <Head title="Allowed Hosts (pg_hba)" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Allowed Hosts" subtitle="PostgreSQL">
-
         <div class="flex flex-wrap items-center gap-3">
             <span class="text-xs uppercase tracking-wider text-white/40">Cluster PostgreSQL</span>
             <SearchableSelect
@@ -117,8 +117,8 @@ function addressLabel(rule: HbaRule): string {
                 <span class="font-mono text-[11px] text-white/30">{{ hbaFile || 'pg_hba.conf' }}</span>
             </template>
             <p class="mb-4 text-xs leading-relaxed text-white/40">
-                Urutan dibaca dari atas ke bawah — baris **pertama yang cocok** yang dipakai. Perubahan langsung
-                dimuat ulang (`pg_reload_conf`) setelah validasi; backup file lama disimpan otomatis.
+                Urutan dibaca dari atas ke bawah — baris **pertama yang cocok** yang dipakai. Perubahan langsung dimuat
+                ulang (`pg_reload_conf`) setelah validasi; backup file lama disimpan otomatis.
             </p>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[820px] text-left text-xs">
@@ -141,7 +141,9 @@ function addressLabel(rule: HbaRule): string {
                             <td class="px-2 py-2.5 text-white/70">{{ rule.user || '—' }}</td>
                             <td class="px-2 py-2.5 text-white/60">
                                 {{ addressLabel(rule) }}
-                                <span v-if="rule.error" class="block text-rose-300" :title="rule.error">error: {{ rule.error }}</span>
+                                <span v-if="rule.error" class="block text-rose-300" :title="rule.error"
+                                    >error: {{ rule.error }}</span
+                                >
                             </td>
                             <td class="px-2 py-2.5 text-white/60">{{ rule.method || '—' }}</td>
                             <td class="px-2 py-2.5 text-right">
@@ -170,8 +172,20 @@ function addressLabel(rule: HbaRule): string {
                     <option value="hostssl">hostssl (TCP + SSL)</option>
                     <option value="hostnossl">hostnossl (TCP tanpa SSL)</option>
                 </select>
-                <input v-model="form.database" type="text" required placeholder="database (all)" class="glass-input font-mono text-xs" />
-                <input v-model="form.user" type="text" required placeholder="user (all)" class="glass-input font-mono text-xs" />
+                <input
+                    v-model="form.database"
+                    type="text"
+                    required
+                    placeholder="database (all)"
+                    class="glass-input font-mono text-xs"
+                />
+                <input
+                    v-model="form.user"
+                    type="text"
+                    required
+                    placeholder="user (all)"
+                    class="glass-input font-mono text-xs"
+                />
                 <input
                     v-model="form.address"
                     type="text"
@@ -218,12 +232,18 @@ function addressLabel(rule: HbaRule): string {
                     {{ form.method }}
                 </p>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Aturan ditambahkan ke akhir file dan langsung dimuat ulang. Perhatikan baris pertama yang cocok
-                    yang berlaku — aturan baru di akhir file tidak akan terpakai bila aturan sebelumnya sudah cocok
-                    untuk koneksi yang sama.
+                    Aturan ditambahkan ke akhir file dan langsung dimuat ulang. Perhatikan baris pertama yang cocok yang
+                    berlaku — aturan baru di akhir file tidak akan terpakai bila aturan sebelumnya sudah cocok untuk
+                    koneksi yang sama.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmAdd = false">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmAdd = false"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="form.processing"
@@ -244,16 +264,28 @@ function addressLabel(rule: HbaRule): string {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus aturan?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">
-                    baris {{ deleteTarget.line }}: {{ deleteTarget.kind }} {{ deleteTarget.database }} {{ deleteTarget.user }}
-                    {{ deleteTarget.address }} {{ deleteTarget.method }}
+                    baris {{ deleteTarget.line }}: {{ deleteTarget.kind }} {{ deleteTarget.database }}
+                    {{ deleteTarget.user }} {{ deleteTarget.address }} {{ deleteTarget.method }}
                 </p>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
                     Koneksi yang hanya diizinkan oleh aturan ini akan ditolak setelah aturan dihapus dan konfigurasi
                     dimuat ulang.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDelete">Hapus aturan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDelete"
+                    >
+                        Hapus aturan
+                    </button>
                 </div>
             </section>
         </div>

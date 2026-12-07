@@ -25,7 +25,7 @@ pub struct Panel {
     pub server_host: String,
     #[env("SERVER_PORT", default = "8444")]
     pub server_port: String,
-    #[env("APP_URL", default = "https://server.rumahmode.co.id")]
+    #[env("APP_URL", default = "https://panel.example.com")]
     pub app_url: String,
     #[env("LOG_LEVEL", default = "info")]
     pub log_level: String,

@@ -81,7 +81,11 @@ function viewGrants(entry: DbUser) {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 font-mono">
-                        <tr v-for="entry in users" :key="entry.user + '@' + entry.host" class="transition hover:bg-white/[0.03]">
+                        <tr
+                            v-for="entry in users"
+                            :key="entry.user + '@' + entry.host"
+                            class="transition hover:bg-white/[0.03]"
+                        >
                             <td class="px-2 py-2.5 text-white/80">{{ entry.user }}@{{ entry.host }}</td>
                             <td class="px-2 py-2.5 text-white/50">{{ entry.plugin }}</td>
                             <td class="px-2 py-2.5">
@@ -94,7 +98,10 @@ function viewGrants(entry: DbUser) {
                                         Grants
                                     </button>
                                     <button
-                                        v-if="!(entry.user === 'root' && entry.host === 'localhost') && entry.user !== 'debian-sys-maint'"
+                                        v-if="
+                                            !(entry.user === 'root' && entry.host === 'localhost') &&
+                                            entry.user !== 'debian-sys-maint'
+                                        "
                                         type="button"
                                         class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20"
                                         @click="dropUserTarget = entry"
@@ -110,23 +117,49 @@ function viewGrants(entry: DbUser) {
 
             <div v-if="grantUser && grantHost" class="mt-5 rounded-2xl border border-white/10 bg-black/30 p-4">
                 <p class="font-mono text-xs text-white/50">GRANTs untuk {{ grantUser }}@{{ grantHost }}</p>
-                <pre class="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-emerald-200/80">{{ grants.join('\n') || 'Tidak ada grant.' }}</pre>
+                <pre
+                    class="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-emerald-200/80"
+                    >{{ grants.join('\n') || 'Tidak ada grant.' }}</pre>
             </div>
 
             <form class="mt-5 space-y-4 border-t border-white/10 pt-5" @submit.prevent="submitCreateUser">
                 <p class="text-xs font-semibold uppercase tracking-wider text-white/50">Buat pengguna database</p>
                 <div class="grid gap-3 sm:grid-cols-3">
-                    <input v-model="createUserForm.username" type="text" required placeholder="username" class="glass-input font-mono text-xs" />
-                    <input v-model="createUserForm.host" type="text" required placeholder="host: localhost / % / 127.0.0.1" class="glass-input font-mono text-xs" />
-                    <input v-model="createUserForm.password" type="password" autocomplete="new-password" placeholder="Password (opsional)" class="glass-input text-xs" />
+                    <input
+                        v-model="createUserForm.username"
+                        type="text"
+                        required
+                        placeholder="username"
+                        class="glass-input font-mono text-xs"
+                    />
+                    <input
+                        v-model="createUserForm.host"
+                        type="text"
+                        required
+                        placeholder="host: localhost / % / 127.0.0.1"
+                        class="glass-input font-mono text-xs"
+                    />
+                    <input
+                        v-model="createUserForm.password"
+                        type="password"
+                        autocomplete="new-password"
+                        placeholder="Password (opsional)"
+                        class="glass-input text-xs"
+                    />
                 </div>
                 <div class="flex flex-wrap gap-x-4 gap-y-2">
-                    <label v-for="priv in privileges" :key="priv" class="flex cursor-pointer items-center gap-1.5 text-xs text-white/60">
+                    <label
+                        v-for="priv in privileges"
+                        :key="priv"
+                        class="flex cursor-pointer items-center gap-1.5 text-xs text-white/60"
+                    >
                         <input v-model="createPrivs" type="checkbox" :value="priv" class="glass-check" />
                         {{ priv }}
                     </label>
                 </div>
-                <p v-if="createUserForm.errors.username" class="text-xs text-rose-300">{{ createUserForm.errors.username }}</p>
+                <p v-if="createUserForm.errors.username" class="text-xs text-rose-300">
+                    {{ createUserForm.errors.username }}
+                </p>
                 <button
                     type="submit"
                     :disabled="createUserForm.processing"
@@ -145,11 +178,25 @@ function viewGrants(entry: DbUser) {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Drop pengguna database?</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Pengguna <span class="font-mono text-white/80">{{ dropUserTarget.user }}@{{ dropUserTarget.host }}</span> dan seluruh izinnya akan dihapus.
+                    Pengguna
+                    <span class="font-mono text-white/80">{{ dropUserTarget.user }}@{{ dropUserTarget.host }}</span> dan
+                    seluruh izinnya akan dihapus.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="dropUserTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDropUser">Drop pengguna</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="dropUserTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDropUser"
+                    >
+                        Drop pengguna
+                    </button>
                 </div>
             </section>
         </div>

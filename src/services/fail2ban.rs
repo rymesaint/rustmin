@@ -25,7 +25,9 @@ pub struct Jail {
 pub fn valid_jail(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
 }
 
 pub fn valid_ip(value: &str) -> bool {
@@ -46,7 +48,11 @@ pub fn valid_setting(key: &str, value: &str) -> bool {
     match key {
         "enabled" => value == "true" || value == "false",
         "bantime" | "findtime" => valid_duration(value),
-        "maxretry" => !value.is_empty() && value.chars().all(|c| c.is_ascii_digit()) && value.parse::<u32>().is_ok_and(|n| n <= 10_000),
+        "maxretry" => {
+            !value.is_empty()
+                && value.chars().all(|c| c.is_ascii_digit())
+                && value.parse::<u32>().is_ok_and(|n| n <= 10_000)
+        }
         _ => false,
     }
 }
@@ -64,12 +70,11 @@ fn local_enabled() -> HashMap<String, bool> {
             current = Some(line.trim_matches(['[', ']']).trim().to_string());
             continue;
         }
-        if let Some(section) = &current {
-            if let Some((key, value)) = line.split_once('=') {
-                if key.trim() == "enabled" {
-                    map.insert(section.clone(), value.trim().eq_ignore_ascii_case("true"));
-                }
-            }
+        if let Some(section) = &current
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "enabled"
+        {
+            map.insert(section.clone(), value.trim().eq_ignore_ascii_case("true"));
         }
     }
 
@@ -144,22 +149,18 @@ async fn get_param(jail: &str, param: &str) -> String {
     output
         .lines()
         .filter_map(|line| line.rsplit(':').next())
-        .last()
+        .next_back()
         .unwrap_or_default()
         .trim()
         .to_string()
 }
 
 pub async fn set_setting(jail: &str, key: &str, value: &str) -> bool {
-    (valid_jail(jail) || jail == "DEFAULT")
-        && valid_setting(key, value)
-        && ok(&["set", jail, key, value]).await
+    (valid_jail(jail) || jail == "DEFAULT") && valid_setting(key, value) && ok(&["set", jail, key, value]).await
 }
 
 pub async fn write_local(content: &str) -> bool {
-    !content.trim().is_empty()
-        && content.len() <= 256 * 1024
-        && run_stdin(&["write-local"], content.as_bytes()).await
+    !content.trim().is_empty() && content.len() <= 256 * 1024 && run_stdin(&["write-local"], content.as_bytes()).await
 }
 
 pub async fn ban(jail: &str, ip: &str) -> bool {

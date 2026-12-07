@@ -44,8 +44,14 @@ function submitCreate() {
         {
             name: newName.value.trim(),
             level: newLevel.value,
-            devices: newDevices.value.split('\n').map((d) => d.trim()).filter(Boolean),
-            spares: newSpares.value.split('\n').map((d) => d.trim()).filter(Boolean),
+            devices: newDevices.value
+                .split('\n')
+                .map((d) => d.trim())
+                .filter(Boolean),
+            spares: newSpares.value
+                .split('\n')
+                .map((d) => d.trim())
+                .filter(Boolean),
         },
         {
             preserveScroll: true,
@@ -112,13 +118,29 @@ function field(detail: RaidDetail | undefined, key: string): string {
             <div v-if="arrays.length === 0" class="py-4 text-center text-xs text-white/35">
                 Belum ada array RAID aktif di server ini.
             </div>
-            <div v-for="array in arrays" :key="array.path" class="mb-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 last:mb-0">
+            <div
+                v-for="array in arrays"
+                :key="array.path"
+                class="mb-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 last:mb-0"
+            >
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <p class="font-mono text-sm text-white/85">
                             {{ array.path }}
-                            <span v-if="array.level" class="ml-2 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2 py-0.5 text-[10px] text-indigo-200">{{ array.level }}</span>
-                            <span class="ml-1 rounded-full border px-2 py-0.5 text-[10px]" :class="array.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border-white/10 bg-white/5 text-white/45'">{{ array.state }}</span>
+                            <span
+                                v-if="array.level"
+                                class="ml-2 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2 py-0.5 text-[10px] text-indigo-200"
+                                >{{ array.level }}</span
+                            >
+                            <span
+                                class="ml-1 rounded-full border px-2 py-0.5 text-[10px]"
+                                :class="
+                                    array.state === 'active'
+                                        ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                                        : 'border-white/10 bg-white/5 text-white/45'
+                                "
+                                >{{ array.state }}</span
+                            >
                         </p>
                         <p class="mt-1 font-mono text-[11px] text-white/40">{{ array.devices.join(' ') }}</p>
                     </div>
@@ -132,7 +154,11 @@ function field(detail: RaidDetail | undefined, key: string): string {
                     </button>
                 </div>
                 <dl v-if="detailFor(array.path)" class="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-                    <div v-for="[key, value] in detailFor(array.path)?.fields ?? []" :key="key" class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-1.5">
+                    <div
+                        v-for="[key, value] in detailFor(array.path)?.fields ?? []"
+                        :key="key"
+                        class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-1.5"
+                    >
                         <dt class="text-[11px] text-white/40">{{ key }}</dt>
                         <dd class="text-right font-mono text-[11px] text-white/75">{{ value }}</dd>
                     </div>
@@ -142,14 +168,16 @@ function field(detail: RaidDetail | undefined, key: string): string {
 
             <details class="mt-2">
                 <summary class="cursor-pointer text-xs text-indigo-300">Hasil mdadm --detail --scan…</summary>
-                <pre class="glass-editor mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px]">{{ scan.trim() || '(kosong — tidak ada array)' }}</pre>
+                <pre class="glass-editor mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px]">{{
+                    scan.trim() || '(kosong — tidak ada array)'
+                }}</pre>
             </details>
         </GlassCard>
 
         <GlassCard title="Buat Array Baru">
             <p class="mb-4 text-xs leading-relaxed text-amber-200/80">
-                Peringatan: perangkat anggota array akan ditulisi metadata RAID dan isinya hilang. Perangkat yang
-                sudah menjadi anggota array atau sedang dipakai ditolak. Jangan gunakan disk sistem.
+                Peringatan: perangkat anggota array akan ditulisi metadata RAID dan isinya hilang. Perangkat yang sudah
+                menjadi anggota array atau sedang dipakai ditolak. Jangan gunakan disk sistem.
             </p>
             <form class="grid gap-3 sm:grid-cols-3" @submit.prevent="confirmCreate = true">
                 <label class="block">
@@ -168,12 +196,28 @@ function field(detail: RaidDetail | undefined, key: string): string {
                     </select>
                 </label>
                 <label class="block">
-                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Perangkat anggota (satu per baris)</span>
-                    <textarea v-model="newDevices" rows="3" spellcheck="false" placeholder="/dev/sdb&#10;/dev/sdc" class="glass-editor resize-y font-mono text-xs" />
+                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                        >Perangkat anggota (satu per baris)</span
+                    >
+                    <textarea
+                        v-model="newDevices"
+                        rows="3"
+                        spellcheck="false"
+                        placeholder="/dev/sdb&#10;/dev/sdc"
+                        class="glass-editor resize-y font-mono text-xs"
+                    />
                 </label>
                 <label class="block sm:col-span-3">
-                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Hot spares (opsional, satu per baris)</span>
-                    <textarea v-model="newSpares" rows="2" spellcheck="false" placeholder="/dev/sdd" class="glass-editor resize-y font-mono text-xs" />
+                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                        >Hot spares (opsional, satu per baris)</span
+                    >
+                    <textarea
+                        v-model="newSpares"
+                        rows="2"
+                        spellcheck="false"
+                        placeholder="/dev/sdd"
+                        class="glass-editor resize-y font-mono text-xs"
+                    />
                 </label>
                 <div class="sm:col-span-3">
                     <button
@@ -188,21 +232,52 @@ function field(detail: RaidDetail | undefined, key: string): string {
             </form>
         </GlassCard>
 
-        <div v-if="confirmCreate" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmCreate = false">
+        <div
+            v-if="confirmCreate"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmCreate = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold text-rose-200">Buat array RAID?</h2>
                 <p class="mt-2 font-mono text-xs leading-relaxed text-white/70">
-                    mdadm --create /dev/{{ newName.trim() }} --level={{ newLevel }} --raid-devices={{ newDevices.split('\n').filter((d) => d.trim()).length }} {{ newDevices.split('\n').map((d) => d.trim()).filter(Boolean).join(' ') }}
+                    mdadm --create /dev/{{ newName.trim() }} --level={{ newLevel }} --raid-devices={{
+                        newDevices.split('\n').filter((d) => d.trim()).length
+                    }}
+                    {{
+                        newDevices
+                            .split('\n')
+                            .map((d) => d.trim())
+                            .filter(Boolean)
+                            .join(' ')
+                    }}
                 </p>
-                <p class="mt-2 text-sm leading-relaxed text-amber-200/80">Isi perangkat-perangkat ini akan hilang. Array mulai disinkronkan segera setelah dibuat.</p>
+                <p class="mt-2 text-sm leading-relaxed text-amber-200/80">
+                    Isi perangkat-perangkat ini akan hilang. Array mulai disinkronkan segera setelah dibuat.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmCreate = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitCreate">Buat array</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmCreate = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitCreate"
+                    >
+                        Buat array
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="stopTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="stopTarget = null">
+        <div
+            v-if="stopTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="stopTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Stop array?</h2>
                 <p class="mt-2 text-sm text-white/50">
@@ -210,30 +285,102 @@ function field(detail: RaidDetail | undefined, key: string): string {
                     atasnya menjadi tidak tersedia sampai array dirakit lagi.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="stopTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitStop">Stop array</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="stopTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitStop"
+                    >
+                        Stop array
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmAssemble" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmAssemble = false">
+        <div
+            v-if="confirmAssemble"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmAssemble = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Assemble array?</h2>
-                <p class="mt-2 text-sm text-white/50">Menjalankan <span class="font-mono text-white/80">mdadm --assemble --scan</span> untuk merakit array dari /etc/mdadm/mdadm.conf.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Menjalankan <span class="font-mono text-white/80">mdadm --assemble --scan</span> untuk merakit array
+                    dari /etc/mdadm/mdadm.conf.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmAssemble = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="router.post('/raid/assemble', {}, { preserveScroll: true, onSuccess: () => { confirmAssemble = false; } })">Assemble</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmAssemble = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="
+                            router.post(
+                                '/raid/assemble',
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    onSuccess: () => {
+                                        confirmAssemble = false;
+                                    },
+                                },
+                            )
+                        "
+                    >
+                        Assemble
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmSaveConfig" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmSaveConfig = false">
+        <div
+            v-if="confirmSaveConfig"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmSaveConfig = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Simpan mdadm.conf?</h2>
-                <p class="mt-2 text-sm text-white/50">Hasil <span class="font-mono text-white/80">mdadm --detail --scan</span> ditulis ke /etc/mdadm/mdadm.conf agar array terrakit saat boot.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Hasil <span class="font-mono text-white/80">mdadm --detail --scan</span> ditulis ke
+                    /etc/mdadm/mdadm.conf agar array terrakit saat boot.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmSaveConfig = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="router.post('/raid/save-config', {}, { preserveScroll: true, onSuccess: () => { confirmSaveConfig = false; } })">Simpan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmSaveConfig = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="
+                            router.post(
+                                '/raid/save-config',
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    onSuccess: () => {
+                                        confirmSaveConfig = false;
+                                    },
+                                },
+                            )
+                        "
+                    >
+                        Simpan
+                    </button>
                 </div>
             </section>
         </div>

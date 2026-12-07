@@ -15,11 +15,7 @@ fn pid_alive(pid: u32) -> bool {
 /// Streams a growing log file as SSE `update` events. Sends the last lines
 /// already in the file first, then follows appends. When `pid` is given, the
 /// stream ends shortly after that process exits (one final drain pass).
-pub fn tail_stream(
-    path: PathBuf,
-    pid: Option<u32>,
-    on_finish: impl FnOnce() + Send + 'static,
-) -> EventStream {
+pub fn tail_stream(path: PathBuf, pid: Option<u32>, on_finish: impl FnOnce() + Send + 'static) -> EventStream {
     EventStream::channel(async move |sender| {
         let mut finish = Some(on_finish);
 
@@ -55,28 +51,26 @@ pub fn tail_stream(
         let mut pending = String::new();
 
         // Emit the tail of whatever is already in the file (last 50 lines).
-        if len > pos {
-            if file.seek(std::io::SeekFrom::Start(pos)).await.is_ok() {
-                let mut buf = vec![0u8; (len - pos) as usize];
-                if file.read_exact(&mut buf).await.is_ok() {
-                    let text = String::from_utf8_lossy(&buf).to_string();
-                    let text = text.strip_prefix("").unwrap_or(&text);
-                    let mut lines: Vec<&str> = text.lines().collect();
-                    if let Some(last) = lines.pop() {
-                        if !text.ends_with('\n') {
-                            pending = last.to_string();
-                        }
-                    }
-                    for line in lines.iter().rev().take(50).rev() {
-                        if sender.send((*line).to_string()).await.is_err() {
-                            if let Some(f) = finish.take() {
-                                f();
-                            }
-                            return Ok(());
-                        }
-                    }
-                    pos = len;
+        if len > pos && file.seek(std::io::SeekFrom::Start(pos)).await.is_ok() {
+            let mut buf = vec![0u8; (len - pos) as usize];
+            if file.read_exact(&mut buf).await.is_ok() {
+                let text = String::from_utf8_lossy(&buf).to_string();
+                let text = text.strip_prefix("").unwrap_or(&text);
+                let mut lines: Vec<&str> = text.lines().collect();
+                if let Some(last) = lines.pop()
+                    && !text.ends_with('\n')
+                {
+                    pending = last.to_string();
                 }
+                for line in lines.iter().rev().take(50).rev() {
+                    if sender.send((*line).to_string()).await.is_err() {
+                        if let Some(f) = finish.take() {
+                            f();
+                        }
+                        return Ok(());
+                    }
+                }
+                pos = len;
             }
         }
 
@@ -94,14 +88,13 @@ pub fn tail_stream(
                 let want = ((len - pos).min(262_144)) as usize;
                 let mut buf = vec![0u8; want];
 
-                if file.seek(std::io::SeekFrom::Start(pos)).await.is_ok() {
-                    if let Ok(n) = file.read(&mut buf).await {
-                        if n > 0 {
-                            pos += n as u64;
-                            buf.truncate(n);
-                            pending.push_str(&String::from_utf8_lossy(&buf));
-                        }
-                    }
+                if file.seek(std::io::SeekFrom::Start(pos)).await.is_ok()
+                    && let Ok(n) = file.read(&mut buf).await
+                    && n > 0
+                {
+                    pos += n as u64;
+                    buf.truncate(n);
+                    pending.push_str(&String::from_utf8_lossy(&buf));
                 }
 
                 while let Some(idx) = pending.find('\n') {

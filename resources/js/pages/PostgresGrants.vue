@@ -43,12 +43,9 @@ const page = usePage();
 
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 
-const userHostOptions = computed(() =>
-    props.users.map((entry) => ({ value: entry.user, label: entry.user })),
-);
+const userHostOptions = computed(() => props.users.map((entry) => ({ value: entry.user, label: entry.user })));
 
 const grantTarget = ref(props.grantUser ?? '');
-
 
 const clusterOptions = computed(() =>
     props.clusters.map((cluster) => ({
@@ -91,10 +88,10 @@ function submitGrant(action: 'grant' | 'revoke') {
             : grantForm.scope === 'database'
               ? `database ${grantForm.db}`
               : grantForm.scope === 'schema'
-              ? `schema ${grantForm.schema} di database ${grantForm.db}`
-              : grantForm.scope === 'table'
-                ? `tabel ${grantForm.db}.${grantForm.table}`
-                : `kolom ${grantForm.columns} pada ${grantForm.db}.${grantForm.table}`;
+                ? `schema ${grantForm.schema} di database ${grantForm.db}`
+                : grantForm.scope === 'table'
+                  ? `tabel ${grantForm.db}.${grantForm.table}`
+                  : `kolom ${grantForm.columns} pada ${grantForm.db}.${grantForm.table}`;
 
     if (
         !window.confirm(
@@ -114,7 +111,6 @@ function submitGrant(action: 'grant' | 'revoke') {
     <Head title="Grant Editor" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Grant Editor" subtitle="PostgreSQL">
-
         <div class="flex flex-wrap items-center gap-3">
             <span class="text-xs uppercase tracking-wider text-white/40">Cluster PostgreSQL</span>
             <SearchableSelect
@@ -155,19 +151,57 @@ function submitGrant(action: 'grant' | 'revoke') {
                     </select>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <input v-model="grantForm.db" type="text" placeholder="database" class="glass-input font-mono text-xs" :disabled="grantForm.scope === 'global'" />
-                    <input v-model="grantForm.schema" type="text" placeholder="schema (public)" class="glass-input font-mono text-xs" :disabled="grantForm.scope === 'global' || grantForm.scope === 'database'" />
-                    <input v-model="grantForm.table" type="text" placeholder="tabel" class="glass-input font-mono text-xs" :disabled="grantForm.scope === 'global' || grantForm.scope === 'database' || grantForm.scope === 'schema'" />
-                    <input v-model="grantForm.columns" type="text" placeholder="kolom1,kolom2" class="glass-input font-mono text-xs" :disabled="grantForm.scope !== 'field'" />
+                    <input
+                        v-model="grantForm.db"
+                        type="text"
+                        placeholder="database"
+                        class="glass-input font-mono text-xs"
+                        :disabled="grantForm.scope === 'global'"
+                    />
+                    <input
+                        v-model="grantForm.schema"
+                        type="text"
+                        placeholder="schema (public)"
+                        class="glass-input font-mono text-xs"
+                        :disabled="grantForm.scope === 'global' || grantForm.scope === 'database'"
+                    />
+                    <input
+                        v-model="grantForm.table"
+                        type="text"
+                        placeholder="tabel"
+                        class="glass-input font-mono text-xs"
+                        :disabled="
+                            grantForm.scope === 'global' ||
+                            grantForm.scope === 'database' ||
+                            grantForm.scope === 'schema'
+                        "
+                    />
+                    <input
+                        v-model="grantForm.columns"
+                        type="text"
+                        placeholder="kolom1,kolom2"
+                        class="glass-input font-mono text-xs"
+                        :disabled="grantForm.scope !== 'field'"
+                    />
                 </div>
                 <div class="flex flex-wrap gap-x-4 gap-y-2">
-                    <label v-for="priv in privileges" :key="priv" class="flex cursor-pointer items-center gap-1.5 text-xs text-white/60">
+                    <label
+                        v-for="priv in privileges"
+                        :key="priv"
+                        class="flex cursor-pointer items-center gap-1.5 text-xs text-white/60"
+                    >
                         <input v-model="grantPrivs" type="checkbox" :value="priv" class="glass-check" />
                         {{ priv }}
                     </label>
                 </div>
                 <label class="flex cursor-pointer items-center gap-2 text-xs text-white/60">
-                    <input v-model="grantForm.grant_option" type="checkbox" true-value="1" false-value="0" class="glass-check" />
+                    <input
+                        v-model="grantForm.grant_option"
+                        type="checkbox"
+                        true-value="1"
+                        false-value="0"
+                        class="glass-check"
+                    />
                     WITH GRANT OPTION
                 </label>
                 <div class="flex flex-wrap gap-2">
@@ -194,7 +228,9 @@ function submitGrant(action: 'grant' | 'revoke') {
 
         <GlassCard v-if="grantUser" title="Grants saat ini">
             <p class="font-mono text-xs text-white/50">{{ grantUser }}</p>
-            <pre class="mt-3 overflow-x-auto whitespace-pre-wrap rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-emerald-200/80">{{ grants.join('\n') || 'Tidak ada grant.' }}</pre>
+            <pre
+                class="mt-3 overflow-x-auto whitespace-pre-wrap rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-emerald-200/80"
+                >{{ grants.join('\n') || 'Tidak ada grant.' }}</pre>
         </GlassCard>
     </AppLayout>
 </template>

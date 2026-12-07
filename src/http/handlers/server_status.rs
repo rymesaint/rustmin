@@ -18,7 +18,7 @@ pub async fn show(session: Session) -> Page {
         server_status::listening_ports(),
         server_status::failed_units(),
         system::processes(),
-        crate::services::services::statuses(),
+        crate::services::service_control::statuses(),
     );
 
     inertia::render(
@@ -48,7 +48,7 @@ pub async fn show(session: Session) -> Page {
 #[derive(Serialize)]
 pub struct LightResponse {
     pub metrics: system::Metrics,
-    pub services: Vec<crate::services::services::ServiceStatus>,
+    pub services: Vec<crate::services::service_control::ServiceStatus>,
     pub processes: Vec<system::Process>,
     pub ports: Vec<server_status::ListeningPort>,
     pub failed: Vec<server_status::FailedUnit>,

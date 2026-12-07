@@ -36,9 +36,7 @@ const errors = computed(() => (page.props.errors ?? {}) as Record<string, string
 
 const regularUsers = computed(() => props.users.filter((user) => user.uid >= 1000));
 
-const userOptions = computed(() =>
-    regularUsers.value.map((user) => ({ value: user.username, label: user.username })),
-);
+const userOptions = computed(() => regularUsers.value.map((user) => ({ value: user.username, label: user.username })));
 
 const form = useForm({
     username: '',
@@ -73,7 +71,6 @@ function submit() {
     <Head title="Disk Quotas" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Disk Quotas" subtitle="Kuota">
-
         <GlassCard title="Kuota pengguna">
             <template #actions>
                 <span class="text-xs text-white/30">Sumber: repquota · 0 = tanpa batas</span>
@@ -102,11 +99,19 @@ function submit() {
                                     <div class="h-1.5 w-24 overflow-hidden rounded-full bg-white/10">
                                         <div
                                             class="h-full rounded-full"
-                                            :class="usagePercent(row.blocks_used_kb, row.blocks_hard_kb) >= 90 ? 'bg-rose-400' : 'bg-gradient-to-r from-indigo-400 to-fuchsia-400'"
-                                            :style="{ width: `${usagePercent(row.blocks_used_kb, row.blocks_hard_kb)}%` }"
+                                            :class="
+                                                usagePercent(row.blocks_used_kb, row.blocks_hard_kb) >= 90
+                                                    ? 'bg-rose-400'
+                                                    : 'bg-gradient-to-r from-indigo-400 to-fuchsia-400'
+                                            "
+                                            :style="{
+                                                width: `${usagePercent(row.blocks_used_kb, row.blocks_hard_kb)}%`,
+                                            }"
                                         />
                                     </div>
-                                    <span class="text-white/40">{{ usagePercent(row.blocks_used_kb, row.blocks_hard_kb) }}%</span>
+                                    <span class="text-white/40"
+                                        >{{ usagePercent(row.blocks_used_kb, row.blocks_hard_kb) }}%</span
+                                    >
                                 </div>
                             </td>
                             <td class="px-2 py-2.5 text-white/50">{{ row.inodes_used.toLocaleString('id-ID') }}</td>
@@ -128,20 +133,34 @@ function submit() {
         <GlassCard title="Atur kuota">
             <form class="grid gap-4 sm:grid-cols-3" @submit.prevent="confirmSave = true">
                 <label class="block">
-                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Pengguna</span>
-                    <SearchableSelect
-                        v-model="form.username"
-                        :options="userOptions"
-                        placeholder="Pilih pengguna…"
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        >Pengguna</span
+                    >
+                    <SearchableSelect v-model="form.username" :options="userOptions" placeholder="Pilih pengguna…" />
+                </label>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        >Batas lunak (MB)</span
+                    >
+                    <input
+                        v-model.number="form.soft_mb"
+                        type="number"
+                        min="0"
+                        step="1"
+                        class="glass-input font-mono text-xs"
                     />
                 </label>
                 <label class="block">
-                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Batas lunak (MB)</span>
-                    <input v-model.number="form.soft_mb" type="number" min="0" step="1" class="glass-input font-mono text-xs" />
-                </label>
-                <label class="block">
-                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Batas keras (MB)</span>
-                    <input v-model.number="form.hard_mb" type="number" min="0" step="1" class="glass-input font-mono text-xs" />
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        >Batas keras (MB)</span
+                    >
+                    <input
+                        v-model.number="form.hard_mb"
+                        type="number"
+                        min="0"
+                        step="1"
+                        class="glass-input font-mono text-xs"
+                    />
                 </label>
                 <div class="flex flex-wrap items-center gap-3 sm:col-span-3">
                     <button
@@ -151,7 +170,9 @@ function submit() {
                     >
                         Terapkan kuota
                     </button>
-                    <span class="text-xs text-white/30">0 berarti tanpa batas. Batas inode tidak diubah oleh form ini.</span>
+                    <span class="text-xs text-white/30"
+                        >0 berarti tanpa batas. Batas inode tidak diubah oleh form ini.</span
+                    >
                 </div>
             </form>
             <p v-if="form.errors.username" class="mt-2 text-xs text-rose-300">{{ form.errors.username }}</p>

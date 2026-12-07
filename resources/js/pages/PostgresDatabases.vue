@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { nextTick, onUnmounted, ref, watch, computed} from 'vue';
+import { nextTick, onUnmounted, ref, watch, computed } from 'vue';
 
 import AppLayout from '@/components/AppLayout.vue';
 import GlassCard from '@/components/GlassCard.vue';
@@ -43,7 +43,6 @@ const props = defineProps<Props>();
 
 const SYSTEM_DATABASES = ['mysql', 'sys', 'information_schema', 'performance_schema'];
 
-
 const clusterOptions = computed(() =>
     props.clusters.map((cluster) => ({
         value: cluster.version,
@@ -73,7 +72,6 @@ const COLLATIONS: Record<string, string[]> = {
 
 const createDbForm = useForm({ name: '', cluster: props.selectedCluster });
 
-
 function submitCreateDb() {
     if (!window.confirm(`Buat database "${createDbForm.name}"?`)) {
         return;
@@ -87,7 +85,6 @@ function submitCreateDb() {
 
 const alterTarget = ref<DatabaseInfo | null>(null);
 const alterForm = useForm({ old_name: '', new_name: '', cluster: props.selectedCluster });
-
 
 function openAlter(db: DatabaseInfo) {
     alterTarget.value = db;
@@ -163,9 +160,7 @@ async function startBackup(dbName: string) {
     }
 
     try {
-        const tokenEntry = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
 
         const response = await fetch('/postgres/databases/backup', {
@@ -248,7 +243,6 @@ function submitDropDb() {
     <Head title="Database" />
 
     <AppLayout :user="user" :hostname="hostname" title="Database" subtitle="PostgreSQL">
-
         <div class="flex flex-wrap items-center gap-3">
             <span class="text-xs uppercase tracking-wider text-white/40">Cluster PostgreSQL</span>
             <SearchableSelect
@@ -349,7 +343,13 @@ function submitDropDb() {
             </div>
 
             <form class="mt-5 grid gap-3 border-t border-white/10 pt-5 sm:grid-cols-4" @submit.prevent="submitCreateDb">
-                <input v-model="createDbForm.name" type="text" required placeholder="nama_database" class="glass-input font-mono text-xs" />
+                <input
+                    v-model="createDbForm.name"
+                    type="text"
+                    required
+                    placeholder="nama_database"
+                    class="glass-input font-mono text-xs"
+                />
                 <button
                     type="submit"
                     :disabled="createDbForm.processing"
@@ -357,10 +357,11 @@ function submitDropDb() {
                 >
                     Buat database
                 </button>
-                <p v-if="createDbForm.errors.name" class="text-xs text-rose-300 sm:col-span-4">{{ createDbForm.errors.name }}</p>
+                <p v-if="createDbForm.errors.name" class="text-xs text-rose-300 sm:col-span-4">
+                    {{ createDbForm.errors.name }}
+                </p>
             </form>
         </GlassCard>
-
 
         <GlassCard title="Backup Database">
             <template #actions>
@@ -423,13 +424,30 @@ function submitDropDb() {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Ganti nama database</h2>
                 <div class="mt-4">
-                    <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Nama baru</label>
+                    <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        >Nama baru</label
+                    >
                     <input v-model="alterForm.new_name" type="text" required class="glass-input font-mono text-xs" />
-                    <p class="mt-2 text-[11px] text-white/30">Database tidak dapat diganti nama saat ada koneksi aktif.</p>
+                    <p class="mt-2 text-[11px] text-white/30">
+                        Database tidak dapat diganti nama saat ada koneksi aktif.
+                    </p>
                 </div>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="alterTarget = null">Batal</button>
-                    <button type="button" :disabled="alterForm.processing" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60" @click="submitAlter">Simpan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="alterTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="alterForm.processing"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        @click="submitAlter"
+                    >
+                        Simpan
+                    </button>
                 </div>
             </section>
         </div>
@@ -442,11 +460,24 @@ function submitDropDb() {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Drop database?</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Database <span class="font-mono text-white/80">{{ dropDbTarget }}</span> beserta seluruh tabel dan datanya akan dihapus permanen.
+                    Database <span class="font-mono text-white/80">{{ dropDbTarget }}</span> beserta seluruh tabel dan
+                    datanya akan dihapus permanen.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="dropDbTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDropDb">Drop database</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="dropDbTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDropDb"
+                    >
+                        Drop database
+                    </button>
                 </div>
             </section>
         </div>
@@ -459,10 +490,19 @@ function submitDropDb() {
             <section class="glass-card flex max-h-[85vh] w-full max-w-2xl flex-col p-6">
                 <div class="flex items-center justify-between gap-3">
                     <h2 class="text-lg font-semibold">Progres backup database</h2>
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/60 transition hover:text-white" @click="closeBackupLog">Tutup</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/60 transition hover:text-white"
+                        @click="closeBackupLog"
+                    >
+                        Tutup
+                    </button>
                 </div>
                 <p class="mt-1 text-xs text-white/40">Output dump langsung…</p>
-                <pre ref="backupPre" class="glass-scroll mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70">{{ backupLines.join('\n') || 'Menunggu output…' }}</pre>
+                <pre
+                    ref="backupPre"
+                    class="glass-scroll mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70"
+                    >{{ backupLines.join('\n') || 'Menunggu output…' }}</pre>
             </section>
         </div>
 
@@ -475,8 +515,20 @@ function submitDropDb() {
                 <h2 class="text-lg font-semibold">Hapus backup?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">{{ deleteDumpTarget }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteDumpTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDeleteDump">Hapus backup</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteDumpTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDeleteDump"
+                    >
+                        Hapus backup
+                    </button>
                 </div>
             </section>
         </div>

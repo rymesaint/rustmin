@@ -200,7 +200,13 @@ function load() {
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Baris</span>
-                        <input v-model.number="lines" type="number" min="1" max="1000" class="glass-input w-24 font-mono text-xs" />
+                        <input
+                            v-model.number="lines"
+                            type="number"
+                            min="1"
+                            max="1000"
+                            class="glass-input w-24 font-mono text-xs"
+                        />
                     </label>
                 </template>
 
@@ -227,10 +233,7 @@ function load() {
                     "
                     @click="toggleLive"
                 >
-                    <span
-                        class="relative flex h-2 w-2"
-                        :class="live ? 'text-rose-400' : 'text-emerald-400'"
-                    >
+                    <span class="relative flex h-2 w-2" :class="live ? 'text-rose-400' : 'text-emerald-400'">
                         <span
                             v-if="live"
                             class="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-60"
@@ -245,8 +248,11 @@ function load() {
             </div>
         </GlassCard>
 
-        <GlassCard :title="file ? files.find((f) => f.key === file)?.label ?? 'File log' : 'Journal'">
-            <pre ref="logPre" class="max-h-[62vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70">{{ displayEntries.join('\n') || 'Tidak ada entri log.' }}</pre>
+        <GlassCard :title="file ? (files.find((f) => f.key === file)?.label ?? 'File log') : 'Journal'">
+            <pre
+                ref="logPre"
+                class="max-h-[62vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70"
+                >{{ displayEntries.join('\n') || 'Tidak ada entri log.' }}</pre>
         </GlassCard>
     </AppLayout>
 </template>

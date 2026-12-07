@@ -1,10 +1,10 @@
 use laravel::http::File;
 use laravel::http::sse::EventStream;
-use std::path::Path;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
+use std::path::Path;
 
 use crate::services::{backups, system};
 
@@ -59,10 +59,7 @@ pub async fn create(session: Session, Valid(form): Valid<CreateBackup>) -> larav
     match start_backup(&src, &label).await {
         Ok(name) => {
             tracing::info!(actor = %actor(&session), source = %src, file = %name, "backup create");
-            Ok(Redirect::back().with(
-                "status",
-                format!("Backup {src} dimulai di background sebagai {name}."),
-            ))
+            Ok(Redirect::back().with("status", format!("Backup {src} dimulai di background sebagai {name}.")))
         }
         Err(message) => invalid!(source_path => message),
     }

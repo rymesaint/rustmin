@@ -33,9 +33,17 @@ pub fn valid_printer_name(value: &str) -> bool {
 }
 
 pub fn valid_uri(value: &str) -> bool {
-    ["ipp://", "ipps://", "socket://", "usb://", "dnssd://", "http://", "https://"]
-        .iter()
-        .any(|prefix| value.starts_with(prefix))
+    [
+        "ipp://",
+        "ipps://",
+        "socket://",
+        "usb://",
+        "dnssd://",
+        "http://",
+        "https://",
+    ]
+    .iter()
+    .any(|prefix| value.starts_with(prefix))
         && !value.chars().any(|c| c.is_whitespace() || c.is_control())
         && value.len() <= 512
 }
@@ -219,7 +227,10 @@ async fn run(args: &[&str]) -> (bool, String) {
         .await;
 
     match output {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }

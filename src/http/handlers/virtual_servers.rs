@@ -24,52 +24,72 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
     // Semua panggilan CLI Virtualmin di bawah berjalan paralel; yang paling
     // lambat (info) menentukan waktu muat. Domain list/info/assorted system
     // data di-cache di service layer.
-    let (domains, info, ssl_info, dns_records, redirects, proxies, scripts, php_ini, features, available_scripts, php_versions) =
-        match &requested {
-            Some(domain) => {
-                let (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions) = tokio::join!(
-                    virtualmin::domains(),
-                    vs::info(domain),
-                    vs::ssl_info(domain),
-                    vs::dns_records(domain),
-                    vs::redirects(domain),
-                    vs::proxies(domain),
-                    vs::installed_scripts(domain),
-                    vs::php_ini_values(domain),
+    let (
+        domains,
+        info,
+        ssl_info,
+        dns_records,
+        redirects,
+        proxies,
+        scripts,
+        php_ini,
+        features,
+        available_scripts,
+        php_versions,
+    ) = match &requested {
+        Some(domain) => {
+            let (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions) = tokio::join!(
+                virtualmin::domains(),
+                vs::info(domain),
+                vs::ssl_info(domain),
+                vs::dns_records(domain),
+                vs::redirects(domain),
+                vs::proxies(domain),
+                vs::installed_scripts(domain),
+                vs::php_ini_values(domain),
+                vs::features(),
+                vs::available_scripts(),
+                vs::php_versions(domain),
+            );
+            (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions)
+        }
+        None => {
+            let domains = virtualmin::domains().await;
+            let selected = domains.names.first().cloned().unwrap_or_default();
+            if selected.is_empty() {
+                let (feats, avail, versions) =
+                    tokio::join!(vs::features(), vs::available_scripts(), vs::php_versions(""),);
+                (
+                    domains,
+                    None,
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    feats,
+                    avail,
+                    versions,
+                )
+            } else {
+                let selected_for_info = selected.clone();
+                let (info, ssl, dns, redirs, prox, scr, php, feats, avail, versions) = tokio::join!(
+                    vs::info(&selected_for_info),
+                    vs::ssl_info(&selected),
+                    vs::dns_records(&selected),
+                    vs::redirects(&selected),
+                    vs::proxies(&selected),
+                    vs::installed_scripts(&selected),
+                    vs::php_ini_values(&selected),
                     vs::features(),
                     vs::available_scripts(),
-                    vs::php_versions(domain),
+                    vs::php_versions(&selected),
                 );
                 (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions)
             }
-            None => {
-                let domains = virtualmin::domains().await;
-                let selected = domains.names.first().cloned().unwrap_or_default();
-                if selected.is_empty() {
-                    let (feats, avail, versions) = tokio::join!(
-                        vs::features(),
-                        vs::available_scripts(),
-                        vs::php_versions(""),
-                    );
-                    (domains, None, None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), feats, avail, versions)
-                } else {
-                    let selected_for_info = selected.clone();
-                    let (info, ssl, dns, redirs, prox, scr, php, feats, avail, versions) = tokio::join!(
-                        vs::info(&selected_for_info),
-                        vs::ssl_info(&selected),
-                        vs::dns_records(&selected),
-                        vs::redirects(&selected),
-                        vs::proxies(&selected),
-                        vs::installed_scripts(&selected),
-                        vs::php_ini_values(&selected),
-                        vs::features(),
-                        vs::available_scripts(),
-                        vs::php_versions(&selected),
-                    );
-                    (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions)
-                }
-            }
-        };
+        }
+    };
 
     let selected = match &requested {
         Some(domain) if domains.names.contains(domain) => domain.clone(),
@@ -301,8 +321,11 @@ pub async fn action(session: Session, Valid(form): Valid<ServerActionForm>) -> l
     };
 
     match ok {
-        true => Ok(Redirect::to(format!("/virtualservers?domain={}", if action == "rename" { &new_domain } else { &domain }))
-            .with("status", message)),
+        true => Ok(Redirect::to(format!(
+            "/virtualservers?domain={}",
+            if action == "rename" { &new_domain } else { &domain }
+        ))
+        .with("status", message)),
         false => invalid!(domain => message),
     }
 }
@@ -360,7 +383,10 @@ pub async fn install_cert(session: Session, Valid(form): Valid<CertForm>) -> lar
     let key = form.key.unwrap_or_default();
     let use_newkey = form.use_newkey.unwrap_or(false);
 
-    if !vs::valid_domain(&domain) || (!use_newkey && !vs::valid_pem_pair(&form.cert, &key)) || (use_newkey && !vs::valid_cert_only(&form.cert)) {
+    if !vs::valid_domain(&domain)
+        || (!use_newkey && !vs::valid_pem_pair(&form.cert, &key))
+        || (use_newkey && !vs::valid_cert_only(&form.cert))
+    {
         invalid!(domain => "Domain atau pasangan sertifikat/kunci tidak valid.");
     }
 
@@ -412,7 +438,9 @@ pub async fn install_cert_paths(session: Session, Valid(form): Valid<CertPathsFo
     tracing::info!(actor = %actor(&session), domain, ok, "vserver install cert paths");
     match ok {
         true => Ok(Redirect::back().with("status", "Sertifikat SSL dipasang dari file server.")),
-        false => invalid!(domain => "Pemasangan sertifikat dari file gagal (file tidak ditemukan atau format tidak cocok)."),
+        false => {
+            invalid!(domain => "Pemasangan sertifikat dari file gagal (file tidak ditemukan atau format tidak cocok).")
+        }
     }
 }
 
@@ -535,11 +563,14 @@ pub async fn generate_cert(session: Session, Valid(form): Valid<GenerateCertForm
     let ok = vs::generate_cert(&domain, csr, &fields).await;
     tracing::info!(actor = %actor(&session), domain, csr, ok, "vserver generate cert");
     match ok {
-        true => Ok(Redirect::back().with("status", if csr {
-            "CSR digenerate. Unduh CSR dari direktori home domain untuk dikirim ke CA."
-        } else {
-            "Sertifikat self-signed digenerate ulang."
-        })),
+        true => Ok(Redirect::back().with(
+            "status",
+            if csr {
+                "CSR digenerate. Unduh CSR dari direktori home domain untuk dikirim ke CA."
+            } else {
+                "Sertifikat self-signed digenerate ulang."
+            },
+        )),
         false => invalid!(domain => "Pembuatan sertifikat/CSR gagal."),
     }
 }
@@ -552,7 +583,10 @@ pub struct LetsEncryptForm {
     pub check_first: Option<bool>,
 }
 
-pub async fn letsencrypt_live(session: Session, Valid(form): Valid<LetsEncryptForm>) -> laravel::Result<Json<LiveResponse>> {
+pub async fn letsencrypt_live(
+    session: Session,
+    Valid(form): Valid<LetsEncryptForm>,
+) -> laravel::Result<Json<LiveResponse>> {
     let domain = form.domain.trim().to_lowercase();
     if !vs::valid_domain(&domain) {
         return Ok(Json(LiveResponse {
@@ -594,7 +628,11 @@ pub async fn dns_add(session: Session, Valid(form): Valid<DnsRecordForm>) -> lar
     let value = form.value.unwrap_or_default().trim().to_string();
     let ttl = form.ttl.unwrap_or(3600);
 
-    if !vs::valid_domain(&domain) || !vs::valid_dns_name(&name) || !vs::valid_record_type(&record_type) || !vs::valid_record_value(&value) {
+    if !vs::valid_domain(&domain)
+        || !vs::valid_dns_name(&name)
+        || !vs::valid_record_type(&record_type)
+        || !vs::valid_record_value(&value)
+    {
         invalid!(name => "Isian record DNS tidak valid.");
     }
 
@@ -646,7 +684,14 @@ pub async fn dns_option(session: Session, Valid(form): Valid<DnsOptionForm>) -> 
     let ok = vs::dns_option(&domain, &option, enabled).await;
     tracing::info!(actor = %actor(&session), domain, option, enabled, ok, "vserver dns option");
     match ok {
-        true => Ok(Redirect::back().with("status", format!("DNS {} {} diterapkan.", option.to_uppercase(), if enabled { "diaktifkan" } else { "dimatikan" }))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!(
+                "DNS {} {} diterapkan.",
+                option.to_uppercase(),
+                if enabled { "diaktifkan" } else { "dimatikan" }
+            ),
+        )),
         false => invalid!(domain => "Perubahan opsi DNS gagal."),
     }
 }
@@ -669,11 +714,14 @@ pub async fn web_proxy(session: Session, Valid(form): Valid<ProxyForm>) -> larav
     let ok = vs::web_proxy(&domain, &url).await;
     tracing::info!(actor = %actor(&session), domain, ok, "vserver web proxy");
     match ok {
-        true => Ok(Redirect::back().with("status", if url.is_empty() {
-            "Proxy website dimatikan (website lokal aktif).".to_string()
-        } else {
-            format!("Website memproxy semua request ke {url}.")
-        })),
+        true => Ok(Redirect::back().with(
+            "status",
+            if url.is_empty() {
+                "Proxy website dimatikan (website lokal aktif).".to_string()
+            } else {
+                format!("Website memproxy semua request ke {url}.")
+            },
+        )),
         false => invalid!(domain => "Perubahan proxy gagal."),
     }
 }
@@ -746,11 +794,14 @@ pub async fn php_log(session: Session, Valid(form): Valid<PhpLogForm>) -> larave
     let ok = vs::php_log(&domain, enabled).await;
     tracing::info!(actor = %actor(&session), domain, enabled, ok, "vserver php log");
     match ok {
-        true => Ok(Redirect::back().with("status", if enabled {
-            "PHP error logging diaktifkan.".to_string()
-        } else {
-            "PHP error logging dimatikan.".to_string()
-        })),
+        true => Ok(Redirect::back().with(
+            "status",
+            if enabled {
+                "PHP error logging diaktifkan.".to_string()
+            } else {
+                "PHP error logging dimatikan.".to_string()
+            },
+        )),
         false => invalid!(domain => "Perubahan PHP error logging gagal."),
     }
 }
@@ -769,7 +820,10 @@ pub async fn php_ini_set(session: Session, Valid(form): Valid<PhpIniForm>) -> la
     let domain = form.domain.trim().to_lowercase();
     let directive = form.directive.trim().to_string();
     let value = form.value.unwrap_or_default().trim().to_string();
-    if !vs::valid_domain(&domain) || !vs::valid_php_directive(&directive) || (!value.is_empty() && !vs::valid_php_value(&value)) {
+    if !vs::valid_domain(&domain)
+        || !vs::valid_php_directive(&directive)
+        || (!value.is_empty() && !vs::valid_php_value(&value))
+    {
         invalid!(directive => "Direktif atau nilai PHP tidak valid.");
     }
 
@@ -796,7 +850,10 @@ pub async fn redirect_create(session: Session, Valid(form): Valid<RedirectForm>)
     let domain = form.domain.trim().to_lowercase();
     let path = form.path.trim().to_string();
     let dest = form.dest.unwrap_or_default().trim().to_string();
-    if !vs::valid_domain(&domain) || !vs::valid_redirect_path(&path) || !(vs::valid_url(&dest) || vs::valid_redirect_path(&dest)) {
+    if !vs::valid_domain(&domain)
+        || !vs::valid_redirect_path(&path)
+        || !(vs::valid_url(&dest) || vs::valid_redirect_path(&dest))
+    {
         invalid!(path => "Path atau tujuan redirect tidak valid.");
     }
 
@@ -892,7 +949,15 @@ pub async fn script_live(session: Session, Valid(form): Valid<ScriptLiveForm>) -
         }));
     }
 
-    let started = vs::start_script(&domain, &script_type, &path, &db_type, &db_name, form.new_db.unwrap_or(false)).await;
+    let started = vs::start_script(
+        &domain,
+        &script_type,
+        &path,
+        &db_type,
+        &db_name,
+        form.new_db.unwrap_or(false),
+    )
+    .await;
     tracing::info!(actor = %actor(&session), domain, script_type, started, "vserver script install");
 
     Ok(Json(LiveResponse {
@@ -921,7 +986,10 @@ pub async fn disk_calc(session: Session, Valid(form): Valid<DiskCalcForm>) -> la
     let started = vs::start_disk_calc(&info.username).await;
     tracing::info!(actor = %actor(&session), domain, started, "vserver disk calc");
     match started {
-        true => Ok(Redirect::back().with("status", "Perhitungan disk usage dimulai di background. Muat ulang halaman beberapa saat lagi.")),
+        true => Ok(Redirect::back().with(
+            "status",
+            "Perhitungan disk usage dimulai di background. Muat ulang halaman beberapa saat lagi.",
+        )),
         false => invalid!(domain => "Perhitungan tidak dapat dimulai."),
     }
 }

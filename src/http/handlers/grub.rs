@@ -9,11 +9,7 @@ fn actor(session: &Session) -> String {
 }
 
 pub async fn show(session: Session) -> Page {
-    let (effective, entries, raw) = tokio::join!(
-        grub::effective(),
-        grub::entries(),
-        grub::read_defaults(),
-    );
+    let (effective, entries, raw) = tokio::join!(grub::effective(), grub::entries(), grub::read_defaults(),);
 
     inertia::render(
         "Grub",

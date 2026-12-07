@@ -63,7 +63,9 @@ function testConnection() {
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Port / Socket</dt>
-                    <dd class="mt-2 font-mono text-xs text-white/80">{{ connection.port || '—' }} · {{ connection.socket || '—' }}</dd>
+                    <dd class="mt-2 font-mono text-xs text-white/80">
+                        {{ connection.port || '—' }} · {{ connection.socket || '—' }}
+                    </dd>
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Bind address</dt>
@@ -76,7 +78,8 @@ function testConnection() {
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Koneksi</dt>
                     <dd class="mt-2 font-mono text-xs text-white/80">
-                        aktif {{ connection.threads_connected || '—' }} · maks terpakai {{ connection.max_used_connections || '—' }}
+                        aktif {{ connection.threads_connected || '—' }} · maks terpakai
+                        {{ connection.max_used_connections || '—' }}
                     </dd>
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
@@ -111,15 +114,23 @@ function testConnection() {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 font-mono">
-                        <tr v-for="process in connection.processes" :key="process.id" class="transition hover:bg-white/[0.03]">
+                        <tr
+                            v-for="process in connection.processes"
+                            :key="process.id"
+                            class="transition hover:bg-white/[0.03]"
+                        >
                             <td class="px-2 py-2 text-white/50">{{ process.id }}</td>
                             <td class="px-2 py-2 text-white/70">{{ process.user }}</td>
                             <td class="px-2 py-2 text-white/50">{{ process.host }}</td>
                             <td class="px-2 py-2 text-white/60">{{ process.db || '—' }}</td>
                             <td class="px-2 py-2 text-white/60">{{ process.command }}</td>
                             <td class="px-2 py-2 text-white/50">{{ process.time }}</td>
-                            <td class="max-w-48 truncate px-2 py-2 text-white/40" :title="process.state">{{ process.state }}</td>
-                            <td class="max-w-64 truncate px-2 py-2 text-white/40" :title="process.info">{{ process.info }}</td>
+                            <td class="max-w-48 truncate px-2 py-2 text-white/40" :title="process.state">
+                                {{ process.state }}
+                            </td>
+                            <td class="max-w-64 truncate px-2 py-2 text-white/40" :title="process.info">
+                                {{ process.info }}
+                            </td>
                         </tr>
                         <tr v-if="connection.processes.length === 0">
                             <td colspan="8" class="px-2 py-6 text-center text-white/30">Tidak ada proses.</td>

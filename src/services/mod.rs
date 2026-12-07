@@ -27,7 +27,7 @@ pub mod raid;
 pub mod ruby;
 pub mod server_modules;
 pub mod server_status;
-pub mod services;
+pub mod service_control;
 pub mod settings;
 pub mod ssh;
 pub mod system;

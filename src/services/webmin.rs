@@ -30,12 +30,7 @@ pub async fn verify_login(
 
     let cookies = cookie_pairs(page.headers());
 
-    let mut fields = vec![
-        ("user", username),
-        ("pass", password),
-        ("save", "0"),
-        ("page", "/"),
-    ];
+    let mut fields = vec![("user", username), ("pass", password), ("save", "0"), ("page", "/")];
 
     match twofactor.filter(|token| !token.is_empty()) {
         Some(token) => fields.push(("twofactor", token)),
@@ -112,6 +107,5 @@ fn session_started(headers: &reqwest::header::HeaderMap) -> bool {
 /// The same words appear in Webmin's JavaScript translation dictionary, which
 /// ends with the `$1` placeholder; the rendered error does not.
 fn two_factor_failed(body: &str) -> bool {
-    body.contains("Two-factor authentication failed")
-        && !body.contains("Two-factor authentication failed : $1")
+    body.contains("Two-factor authentication failed") && !body.contains("Two-factor authentication failed : $1")
 }

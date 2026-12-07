@@ -34,10 +34,7 @@ pub fn invalidate() {
 }
 
 pub async fn version() -> String {
-    let output = Command::new("perl")
-        .args(["-v"])
-        .output()
-        .await;
+    let output = Command::new("perl").args(["-v"]).output().await;
 
     match output {
         Ok(output) => String::from_utf8_lossy(&output.stdout)
@@ -51,12 +48,11 @@ pub async fn version() -> String {
 }
 
 pub async fn list() -> Vec<PerlModule> {
-    if let Ok(cache) = CACHE.lock() {
-        if let Some((at, modules)) = &*cache {
-            if at.elapsed() < CACHE_TTL {
-                return modules.clone();
-            }
-        }
+    if let Ok(cache) = CACHE.lock()
+        && let Some((at, modules)) = &*cache
+        && at.elapsed() < CACHE_TTL
+    {
+        return modules.clone();
     }
 
     let output = run(&["list"]).await;

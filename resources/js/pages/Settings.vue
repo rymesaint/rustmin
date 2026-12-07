@@ -174,7 +174,6 @@ const portInfo = [
     <Head title="Pengaturan" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Pengaturan" subtitle="Konfigurasi">
-
         <div class="grid items-start gap-4 xl:grid-cols-2">
             <GlassCard title="IP Access Control">
                 <p class="text-xs leading-relaxed text-white/40">
@@ -189,7 +188,9 @@ const portInfo = [
                         class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[11px] text-white/70"
                     >
                         {{ entry }}
-                        <button type="button" class="text-rose-300 hover:text-rose-200" @click="removeIp(entry)">×</button>
+                        <button type="button" class="text-rose-300 hover:text-rose-200" @click="removeIp(entry)">
+                            ×
+                        </button>
                     </span>
                 </div>
                 <p v-else class="mt-3 text-xs text-white/30">(tidak ada batasan)</p>
@@ -233,7 +234,14 @@ const portInfo = [
                         <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">
                             Port panel baru
                         </span>
-                        <input v-model.number="portForm.port" type="number" min="1025" max="65535" required class="glass-input w-36 font-mono text-xs" />
+                        <input
+                            v-model.number="portForm.port"
+                            type="number"
+                            min="1025"
+                            max="65535"
+                            required
+                            class="glass-input w-36 font-mono text-xs"
+                        />
                     </label>
                     <button
                         type="submit"
@@ -251,7 +259,9 @@ const portInfo = [
 
                 <form class="mt-4 flex items-end gap-2" @submit.prevent="saveAppUrl">
                     <label class="block flex-1">
-                        <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">URL aplikasi</span>
+                        <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            >URL aplikasi</span
+                        >
                         <input v-model="appUrlForm.value" type="url" required class="glass-input font-mono text-xs" />
                     </label>
                     <button
@@ -268,7 +278,9 @@ const portInfo = [
             <GlassCard title="Logging">
                 <div class="flex flex-wrap items-end gap-3">
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Level log panel</span>
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Level log panel</span
+                        >
                         <select v-model="logForm.value" class="glass-input w-40 font-mono text-xs">
                             <option value="error">error</option>
                             <option value="warn">warn</option>
@@ -297,7 +309,13 @@ const portInfo = [
                 <form class="space-y-4" @submit.prevent>
                     <label class="block">
                         <span class="text-sm font-medium text-white/80">Panjang minimal password baru</span>
-                        <input v-model.number="policyForm.min_length" type="number" min="6" max="64" class="glass-input mt-2 w-32 font-mono text-xs" />
+                        <input
+                            v-model.number="policyForm.min_length"
+                            type="number"
+                            min="6"
+                            max="64"
+                            class="glass-input mt-2 w-32 font-mono text-xs"
+                        />
                     </label>
                     <label class="flex cursor-pointer items-center gap-2 text-xs text-white/60">
                         <input
@@ -317,13 +335,27 @@ const portInfo = [
                     >
                         Simpan kebijakan
                     </button>
-                    <p v-if="policyForm.errors.min_length" class="text-xs text-rose-300">{{ policyForm.errors.min_length }}</p>
+                    <p v-if="policyForm.errors.min_length" class="text-xs text-rose-300">
+                        {{ policyForm.errors.min_length }}
+                    </p>
                 </form>
 
-                <form class="mt-5 flex flex-wrap items-end gap-3 border-t border-white/10 pt-5" @submit.prevent="saveSession">
+                <form
+                    class="mt-5 flex flex-wrap items-end gap-3 border-t border-white/10 pt-5"
+                    @submit.prevent="saveSession"
+                >
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Masa sesi (menit)</span>
-                        <input v-model="sessionForm.value" type="number" min="5" max="10080" required class="glass-input w-36 font-mono text-xs" />
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Masa sesi (menit)</span
+                        >
+                        <input
+                            v-model="sessionForm.value"
+                            type="number"
+                            min="5"
+                            max="10080"
+                            required
+                            class="glass-input w-36 font-mono text-xs"
+                        />
                     </label>
                     <button
                         type="submit"
@@ -332,7 +364,9 @@ const portInfo = [
                     >
                         Terapkan masa sesi
                     </button>
-                    <p v-if="sessionForm.errors.value" class="w-full text-xs text-rose-300">{{ sessionForm.errors.value }}</p>
+                    <p v-if="sessionForm.errors.value" class="w-full text-xs text-rose-300">
+                        {{ sessionForm.errors.value }}
+                    </p>
                 </form>
             </GlassCard>
 
@@ -356,7 +390,9 @@ const portInfo = [
                         Simpan
                     </button>
                 </form>
-                <p v-if="twoFactorForm.errors.enabled" class="mt-2 text-xs text-rose-300">{{ twoFactorForm.errors.enabled }}</p>
+                <p v-if="twoFactorForm.errors.enabled" class="mt-2 text-xs text-rose-300">
+                    {{ twoFactorForm.errors.enabled }}
+                </p>
 
                 <ul class="mt-4 divide-y divide-white/5 text-xs">
                     <li
@@ -413,7 +449,9 @@ const portInfo = [
                     </button>
                 </div>
                 <p v-if="tlsForm.errors.protocols" class="mt-2 text-xs text-rose-300">{{ tlsForm.errors.protocols }}</p>
-                <p class="mt-2 text-[11px] text-white/30">Perubahan hanya memengaruhi vhost panel ini dan memuat ulang nginx.</p>
+                <p class="mt-2 text-[11px] text-white/30">
+                    Perubahan hanya memengaruhi vhost panel ini dan memuat ulang nginx.
+                </p>
             </GlassCard>
 
             <GlassCard title="Web Server Options">
@@ -433,7 +471,13 @@ const portInfo = [
                         <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">
                             client_max_body_size
                         </span>
-                        <input v-model="vhostForm.max_body" type="text" required placeholder="10m" class="glass-input w-36 font-mono text-xs" />
+                        <input
+                            v-model="vhostForm.max_body"
+                            type="text"
+                            required
+                            placeholder="10m"
+                            class="glass-input w-36 font-mono text-xs"
+                        />
                     </label>
                     <button
                         type="submit"
@@ -443,7 +487,9 @@ const portInfo = [
                         Terapkan
                     </button>
                 </form>
-                <p v-if="vhostForm.errors.max_body" class="mt-2 text-xs text-rose-300">{{ vhostForm.errors.max_body }}</p>
+                <p v-if="vhostForm.errors.max_body" class="mt-2 text-xs text-rose-300">
+                    {{ vhostForm.errors.max_body }}
+                </p>
             </GlassCard>
         </div>
 

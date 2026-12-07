@@ -14,14 +14,16 @@ pub const DIR: &str = "/opt/rustmin/vservers";
 static INFO_CACHE: Mutex<Option<HashMap<String, (Instant, VsInfo)>>> = Mutex::new(None);
 static FEATURES_CACHE: Mutex<Option<(Instant, Vec<FeatureDef>)>> = Mutex::new(None);
 static AVAILABLE_SCRIPTS_CACHE: Mutex<Option<(Instant, Vec<AvailableScript>)>> = Mutex::new(None);
-static PHP_VERSIONS_CACHE: Mutex<Option<HashMap<String, (Instant, Vec<String>)>>> = Mutex::new(None);
+type CachedVersions = HashMap<String, (Instant, Vec<String>)>;
+
+static PHP_VERSIONS_CACHE: Mutex<Option<CachedVersions>> = Mutex::new(None);
 
 pub fn invalidate_info(domains: &[&str]) {
-    if let Ok(mut cache) = INFO_CACHE.lock() {
-        if let Some(map) = cache.as_mut() {
-            for domain in domains {
-                map.remove(*domain);
-            }
+    if let Ok(mut cache) = INFO_CACHE.lock()
+        && let Some(map) = cache.as_mut()
+    {
+        for domain in domains {
+            map.remove(*domain);
         }
     }
 }
@@ -171,8 +173,20 @@ pub fn valid_user(value: &str) -> bool {
 pub fn valid_feature(value: &str) -> bool {
     matches!(
         value,
-        "unix" | "dir" | "webmin" | "web" | "dns" | "mail" | "mysql" | "postgres" | "logrotate" | "spam"
-            | "ftp" | "ssl" | "virus" | "webalizer"
+        "unix"
+            | "dir"
+            | "webmin"
+            | "web"
+            | "dns"
+            | "mail"
+            | "mysql"
+            | "postgres"
+            | "logrotate"
+            | "spam"
+            | "ftp"
+            | "ssl"
+            | "virus"
+            | "webalizer"
     )
 }
 
@@ -183,7 +197,9 @@ pub fn valid_ip(value: &str) -> bool {
 pub fn valid_url(value: &str) -> bool {
     (value.starts_with("http://") || value.starts_with("https://"))
         && value.len() <= 1024
-        && !value.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, ';' | '|' | '&' | '$' | '`' | '"' | '\''))
+        && !value
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, ';' | '|' | '&' | '$' | '`' | '"' | '\''))
 }
 
 pub fn valid_redirect_path(value: &str) -> bool {
@@ -205,16 +221,19 @@ pub fn valid_dns_name(value: &str) -> bool {
 }
 
 pub fn valid_record_type(value: &str) -> bool {
-    matches!(value, "A" | "AAAA" | "CNAME" | "MX" | "TXT" | "NS" | "PTR" | "SRV" | "CAA")
+    matches!(
+        value,
+        "A" | "AAAA" | "CNAME" | "MX" | "TXT" | "NS" | "PTR" | "SRV" | "CAA"
+    )
 }
 
 pub fn valid_record_value(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 1024
         && !value.contains('\n')
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':' | '@' | '/' | ' ' | '"' | '=' | '+'))
+        && value.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':' | '@' | '/' | ' ' | '"' | '=' | '+')
+        })
 }
 
 pub fn valid_php_directive(value: &str) -> bool {
@@ -231,9 +250,10 @@ pub fn valid_php_value(value: &str) -> bool {
         && !value.contains('"')
         && !value.contains('\'')
         && !value.contains(';')
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '/' | ':' | ' ' | '&' | '|' | '~' | '(' | ')' | ','))
+        && value.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || matches!(c, '_' | '.' | '-' | '/' | ':' | ' ' | '&' | '|' | '~' | '(' | ')' | ',')
+        })
 }
 
 pub fn valid_pem_pair(cert: &str, key: &str) -> bool {
@@ -262,10 +282,10 @@ fn parse_blocks(text: &str) -> Vec<(String, Vec<(String, String)>)> {
             blocks.push((line.trim().to_string(), Vec::new()));
             continue;
         }
-        if let Some((key, value)) = line.trim().split_once(':') {
-            if let Some(block) = blocks.last_mut() {
-                block.1.push((key.trim().to_string(), value.trim().to_string()));
-            }
+        if let Some((key, value)) = line.trim().split_once(':')
+            && let Some(block) = blocks.last_mut()
+        {
+            block.1.push((key.trim().to_string(), value.trim().to_string()));
         }
     }
 
@@ -319,12 +339,11 @@ pub async fn info(domain: &str) -> Option<VsInfo> {
         return None;
     }
 
-    if let Ok(cache) = INFO_CACHE.lock() {
-        if let Some((at, info)) = cache.as_ref().and_then(|map| map.get(domain)) {
-            if at.elapsed() < Duration::from_secs(45) {
-                return Some(info.clone());
-            }
-        }
+    if let Ok(cache) = INFO_CACHE.lock()
+        && let Some((at, info)) = cache.as_ref().and_then(|map| map.get(domain))
+        && at.elapsed() < Duration::from_secs(45)
+    {
+        return Some(info.clone());
     }
 
     let (_, out) = run(&["list-domains", "--multiline", "--domain", domain], None).await;
@@ -340,12 +359,11 @@ pub async fn info(domain: &str) -> Option<VsInfo> {
 }
 
 pub async fn features() -> Vec<FeatureDef> {
-    if let Ok(cache) = FEATURES_CACHE.lock() {
-        if let Some((at, features)) = &*cache {
-            if at.elapsed() < Duration::from_secs(300) {
-                return features.clone();
-            }
-        }
+    if let Ok(cache) = FEATURES_CACHE.lock()
+        && let Some((at, features)) = &*cache
+        && at.elapsed() < Duration::from_secs(300)
+    {
+        return features.clone();
     }
 
     let (_, out) = run(&["list-features"], None).await;
@@ -380,10 +398,10 @@ pub async fn features() -> Vec<FeatureDef> {
         })
         .collect();
 
-    if !features.is_empty() {
-        if let Ok(mut cache) = FEATURES_CACHE.lock() {
-            *cache = Some((Instant::now(), features.clone()));
-        }
+    if !features.is_empty()
+        && let Ok(mut cache) = FEATURES_CACHE.lock()
+    {
+        *cache = Some((Instant::now(), features.clone()));
     }
 
     features
@@ -434,7 +452,11 @@ pub async fn redirects(domain: &str) -> Vec<RedirectInfo> {
             RedirectInfo {
                 path: path.clone(),
                 dest,
-                raw: fields.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join(" · "),
+                raw: fields
+                    .iter()
+                    .map(|(k, v)| format!("{k}: {v}"))
+                    .collect::<Vec<_>>()
+                    .join(" · "),
             }
         })
         .collect()
@@ -450,7 +472,11 @@ pub async fn proxies(domain: &str) -> Vec<ProxyInfo> {
         .map(|(path, fields)| ProxyInfo {
             path: path.clone(),
             url: block_value(fields, "URL"),
-            raw: fields.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join(" · "),
+            raw: fields
+                .iter()
+                .map(|(k, v)| format!("{k}: {v}"))
+                .collect::<Vec<_>>()
+                .join(" · "),
         })
         .collect()
 }
@@ -467,18 +493,21 @@ pub async fn installed_scripts(domain: &str) -> Vec<InstalledScript> {
             name: block_value(fields, "Name"),
             version: block_value(fields, "Version"),
             path: block_value(fields, "Path"),
-            raw: fields.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join(" · "),
+            raw: fields
+                .iter()
+                .map(|(k, v)| format!("{k}: {v}"))
+                .collect::<Vec<_>>()
+                .join(" · "),
         })
         .collect()
 }
 
 pub async fn available_scripts() -> Vec<AvailableScript> {
-    if let Ok(cache) = AVAILABLE_SCRIPTS_CACHE.lock() {
-        if let Some((at, scripts)) = &*cache {
-            if at.elapsed() < Duration::from_secs(300) {
-                return scripts.clone();
-            }
-        }
+    if let Ok(cache) = AVAILABLE_SCRIPTS_CACHE.lock()
+        && let Some((at, scripts)) = &*cache
+        && at.elapsed() < Duration::from_secs(300)
+    {
+        return scripts.clone();
     }
 
     let (_, out) = run(&["list-available-scripts", "--multiline"], None).await;
@@ -500,22 +529,21 @@ pub async fn available_scripts() -> Vec<AvailableScript> {
         })
         .collect();
 
-    if !scripts.is_empty() {
-        if let Ok(mut cache) = AVAILABLE_SCRIPTS_CACHE.lock() {
-            *cache = Some((Instant::now(), scripts.clone()));
-        }
+    if !scripts.is_empty()
+        && let Ok(mut cache) = AVAILABLE_SCRIPTS_CACHE.lock()
+    {
+        *cache = Some((Instant::now(), scripts.clone()));
     }
 
     scripts
 }
 
 pub async fn php_versions(domain: &str) -> Vec<String> {
-    if let Ok(cache) = PHP_VERSIONS_CACHE.lock() {
-        if let Some((at, versions)) = cache.as_ref().and_then(|map| map.get(domain)) {
-            if at.elapsed() < Duration::from_secs(300) {
-                return versions.clone();
-            }
-        }
+    if let Ok(cache) = PHP_VERSIONS_CACHE.lock()
+        && let Some((at, versions)) = cache.as_ref().and_then(|map| map.get(domain))
+        && at.elapsed() < Duration::from_secs(300)
+    {
+        return versions.clone();
     }
 
     let mut args: Vec<&str> = vec!["list-php-versions", "--name-only"];
@@ -531,12 +559,12 @@ pub async fn php_versions(domain: &str) -> Vec<String> {
         .map(str::to_string)
         .collect();
 
-    if !versions.is_empty() {
-        if let Ok(mut cache) = PHP_VERSIONS_CACHE.lock() {
-            cache
-                .get_or_insert_with(HashMap::new)
-                .insert(domain.to_string(), (Instant::now(), versions.clone()));
-        }
+    if !versions.is_empty()
+        && let Ok(mut cache) = PHP_VERSIONS_CACHE.lock()
+    {
+        cache
+            .get_or_insert_with(HashMap::new)
+            .insert(domain.to_string(), (Instant::now(), versions.clone()));
     }
 
     versions
@@ -672,7 +700,9 @@ pub async fn clone(domain: &str, new_domain: &str, new_user: &str, password: &st
 }
 
 pub async fn rename(domain: &str, new_domain: &str) -> bool {
-    valid_domain(domain) && valid_domain(new_domain) && ok(&["rename-domain", "--domain", domain, "--new-domain", new_domain]).await
+    valid_domain(domain)
+        && valid_domain(new_domain)
+        && ok(&["rename-domain", "--domain", domain, "--new-domain", new_domain]).await
 }
 
 pub async fn set_ip(domain: &str, ip: &str) -> bool {
@@ -697,7 +727,13 @@ pub async fn disable(domain: &str) -> bool {
 }
 
 pub async fn start_delete(domain: &str) -> bool {
-    valid_domain(domain) && start_background("delete", &["delete-domain".into(), "--domain".into(), domain.into()], None).await
+    valid_domain(domain)
+        && start_background(
+            "delete",
+            &["delete-domain".into(), "--domain".into(), domain.into()],
+            None,
+        )
+        .await
 }
 
 pub async fn ssl_info(domain: &str) -> Option<SslInfo> {
@@ -792,7 +828,12 @@ pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool
     }
     if !fields.cn.is_empty() && !valid_domain(&fields.cn.to_lowercase()) && fields.cn != domain {
         // CN boleh berupa wildcard/single-label juga; batasi karakter saja di sini.
-        if fields.cn.len() > 253 || !fields.cn.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '*')) {
+        if fields.cn.len() > 253
+            || !fields
+                .cn
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '*'))
+        {
             return false;
         }
     }
@@ -802,9 +843,7 @@ pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool
         }
     }
     if !fields.email.is_empty()
-        && !(fields.email.contains('@')
-            && fields.email.split('@').count() == 2
-            && valid_cert_field(&fields.email, 254))
+        && !(fields.email.contains('@') && fields.email.split('@').count() == 2 && valid_cert_field(&fields.email, 254))
     {
         return false;
     }
@@ -857,11 +896,7 @@ pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
     if !valid_domain(domain) {
         return false;
     }
-    let mut args: Vec<String> = vec![
-        "generate-letsencrypt-cert".into(),
-        "--domain".into(),
-        domain.into(),
-    ];
+    let mut args: Vec<String> = vec!["generate-letsencrypt-cert".into(), "--domain".into(), domain.into()];
     if check_first {
         args.push("--check-first".into());
     }
@@ -918,12 +953,8 @@ pub async fn web_proxy(domain: &str, url: &str) -> bool {
 }
 
 pub async fn php_version(domain: &str, version: &str) -> bool {
-    let valid = version
-        .split('.')
-        .collect::<Vec<_>>()
-        .len()
-        == 2
-        && version.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let valid =
+        version.split('.').collect::<Vec<_>>().len() == 2 && version.chars().all(|c| c.is_ascii_digit() || c == '.');
     valid_domain(domain) && valid && ok(&["modify-web", "--domain", domain, "--php-version", version]).await
 }
 
@@ -935,7 +966,16 @@ pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
         if !matches!(fpm_mode, "dynamic" | "static" | "ondemand") {
             return false;
         }
-        ok(&["modify-web", "--domain", domain, "--mode", mode, "--php-fpm-mode", fpm_mode]).await
+        ok(&[
+            "modify-web",
+            "--domain",
+            domain,
+            "--mode",
+            mode,
+            "--php-fpm-mode",
+            fpm_mode,
+        ])
+        .await
     } else {
         ok(&["modify-web", "--domain", domain, "--mode", mode]).await
     }
@@ -947,29 +987,35 @@ pub async fn php_log(domain: &str, enabled: bool) -> bool {
 }
 
 pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
-    valid_domain(domain)
-        && valid_php_directive(directive)
-        && (value.is_empty() || valid_php_value(value))
-        && {
-            let mut args: Vec<&str> = vec!["modify-php-ini", "--domain", domain, "--ini-name", directive];
-            let owned: String;
-            if value.is_empty() {
-                args.push("--no-ini-value");
-                ok(&args).await
-            } else {
-                owned = value.to_string();
-                args.push("--ini-value");
-                args.push(&owned);
-                ok(&args).await
-            }
+    valid_domain(domain) && valid_php_directive(directive) && (value.is_empty() || valid_php_value(value)) && {
+        let mut args: Vec<&str> = vec!["modify-php-ini", "--domain", domain, "--ini-name", directive];
+        let owned: String;
+        if value.is_empty() {
+            args.push("--no-ini-value");
+            ok(&args).await
+        } else {
+            owned = value.to_string();
+            args.push("--ini-value");
+            args.push(&owned);
+            ok(&args).await
         }
+    }
 }
 
 pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) -> bool {
     if !valid_domain(domain) || !valid_redirect_path(path) || !(valid_url(dest) || valid_redirect_path(dest)) {
         return false;
     }
-    let mut args: Vec<&str> = vec!["create-redirect", "--domain", domain, "--path", path, "--redirect", dest, "--fix-wellknown"];
+    let mut args: Vec<&str> = vec![
+        "create-redirect",
+        "--domain",
+        domain,
+        "--path",
+        path,
+        "--redirect",
+        dest,
+        "--fix-wellknown",
+    ];
     if exact {
         args.push("--exact");
     }
@@ -977,18 +1023,30 @@ pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) 
 }
 
 pub async fn redirect_delete(domain: &str, path: &str) -> bool {
-    valid_domain(domain) && valid_redirect_path(path) && ok(&["delete-redirect", "--domain", domain, "--path", path]).await
+    valid_domain(domain)
+        && valid_redirect_path(path)
+        && ok(&["delete-redirect", "--domain", domain, "--path", path]).await
 }
 
 pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
-    valid_domain(domain) && valid_redirect_path(path) && valid_url(url) && ok(&["create-proxy", "--domain", domain, "--path", path, "--url", url]).await
+    valid_domain(domain)
+        && valid_redirect_path(path)
+        && valid_url(url)
+        && ok(&["create-proxy", "--domain", domain, "--path", path, "--url", url]).await
 }
 
 pub async fn proxy_delete(domain: &str, path: &str) -> bool {
     valid_domain(domain) && valid_redirect_path(path) && ok(&["delete-proxy", "--domain", domain, "--path", path]).await
 }
 
-pub async fn start_script(domain: &str, script_type: &str, path: &str, db_type: &str, db_name: &str, new_db: bool) -> bool {
+pub async fn start_script(
+    domain: &str,
+    script_type: &str,
+    path: &str,
+    db_type: &str,
+    db_name: &str,
+    new_db: bool,
+) -> bool {
     if !valid_domain(domain) || !valid_script_type(script_type) || !valid_redirect_path(path) {
         return false;
     }
@@ -1197,14 +1255,17 @@ async fn exec(helper: &str, args: &[&str], stdin_data: Option<&str>) -> (bool, S
     let Ok(mut child) = cmd.spawn() else {
         return (false, String::new());
     };
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(data) = stdin_data {
-            let _ = stdin.write_all(data.as_bytes()).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data.as_bytes()).await;
     }
 
     match child.wait_with_output().await {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }
@@ -1212,13 +1273,13 @@ async fn exec(helper: &str, args: &[&str], stdin_data: Option<&str>) -> (bool, S
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_info, valid_cert_path, valid_domain, valid_feature, valid_php_directive, valid_pem_pair,
+        parse_info, valid_cert_path, valid_domain, valid_feature, valid_pem_pair, valid_php_directive,
         valid_record_value, valid_script_type, valid_url, valid_user,
     };
 
     #[test]
     fn validates_virtual_server_inputs() {
-        assert!(valid_domain("app.rumahmode.co.id"));
+        assert!(valid_domain("app.example.co.id"));
         assert!(valid_domain("example.com"));
         assert!(!valid_domain("bad_domain"));
         assert!(!valid_domain("-bad.com"));
@@ -1250,7 +1311,10 @@ mod tests {
         assert_eq!(info.username, "example");
         assert_eq!(info.php_version, "8.4");
         assert!(info.disabled);
-        assert_eq!(info.features, vec!["unix".to_string(), "web".to_string(), "dns".to_string()]);
+        assert_eq!(
+            info.features,
+            vec!["unix".to_string(), "web".to_string(), "dns".to_string()]
+        );
         let serialized = serde_json::to_string(&info).expect("serializes");
         assert!(!serialized.contains("SECRET"));
     }

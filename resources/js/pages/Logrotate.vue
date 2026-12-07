@@ -33,9 +33,7 @@ const configSearch = ref('');
 const configPage = ref(1);
 
 const filteredConfigs = computed(() =>
-    props.configs.filter((config) =>
-        config.name.toLowerCase().includes(configSearch.value.trim().toLowerCase()),
-    ),
+    props.configs.filter((config) => config.name.toLowerCase().includes(configSearch.value.trim().toLowerCase())),
 );
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredConfigs.value.length / PAGE_SIZE)));
@@ -124,15 +122,9 @@ function remove() {
     <Head title="Log File Rotation" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Log File Rotation" subtitle="Log">
-
         <div class="grid items-start gap-4 xl:grid-cols-[340px_1fr]">
             <GlassCard title="Konfigurasi">
-                <input
-                    v-model="configSearch"
-                    type="search"
-                    placeholder="Cari konfigurasi…"
-                    class="glass-input mb-3"
-                />
+                <input v-model="configSearch" type="search" placeholder="Cari konfigurasi…" class="glass-input mb-3" />
                 <ul class="space-y-1">
                     <li v-for="config in pagedConfigs" :key="config.name">
                         <button
@@ -152,7 +144,9 @@ function remove() {
                             <span class="shrink-0 font-mono text-white/35">{{ formatSize(config.size) }}</span>
                         </button>
                     </li>
-                    <li v-if="filteredConfigs.length === 0" class="px-2 py-3 text-sm text-white/30">Tidak ada konfigurasi yang cocok.</li>
+                    <li v-if="filteredConfigs.length === 0" class="px-2 py-3 text-sm text-white/30">
+                        Tidak ada konfigurasi yang cocok.
+                    </li>
                 </ul>
 
                 <div v-if="totalPages > 1" class="mt-4 flex items-center justify-between gap-2">
@@ -198,12 +192,7 @@ function remove() {
                 </template>
 
                 <template v-if="selected">
-                    <textarea
-                        v-model="content"
-                        rows="18"
-                        spellcheck="false"
-                        class="glass-editor resize-y"
-                    />
+                    <textarea v-model="content" rows="18" spellcheck="false" class="glass-editor resize-y" />
                     <div class="mt-4 flex items-center justify-between gap-3">
                         <p class="text-xs text-white/30">Disimpan hanya bila lolos validasi `logrotate -d`.</p>
                         <button
@@ -226,7 +215,13 @@ function remove() {
         >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">
-                    {{ confirmAction === 'save' ? 'Simpan konfigurasi?' : confirmAction === 'rotate' ? 'Rotate sekarang?' : 'Hapus konfigurasi?' }}
+                    {{
+                        confirmAction === 'save'
+                            ? 'Simpan konfigurasi?'
+                            : confirmAction === 'rotate'
+                              ? 'Rotate sekarang?'
+                              : 'Hapus konfigurasi?'
+                    }}
                 </h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
                     <span v-if="confirmAction === 'save'">
@@ -260,7 +255,13 @@ function remove() {
                         "
                         @click="confirmAction === 'save' ? save() : confirmAction === 'rotate' ? rotate() : remove()"
                     >
-                        {{ confirmAction === 'save' ? 'Simpan' : confirmAction === 'rotate' ? 'Rotate sekarang' : 'Hapus' }}
+                        {{
+                            confirmAction === 'save'
+                                ? 'Simpan'
+                                : confirmAction === 'rotate'
+                                  ? 'Rotate sekarang'
+                                  : 'Hapus'
+                        }}
                     </button>
                 </div>
             </section>

@@ -1,5 +1,4 @@
 use std::net::IpAddr;
-use std::str::FromStr;
 
 use serde::Serialize;
 use tokio::process::Command;
@@ -28,7 +27,9 @@ pub fn valid_zone(zone: &str) -> bool {
     !zone.is_empty()
         && zone.len() <= 64
         && zone.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-        && zone.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        && zone
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
 }
 
 pub fn valid_service(service: &str) -> bool {
@@ -48,7 +49,9 @@ pub fn valid_port_spec(spec: &str) -> bool {
     }
     let valid_num = |s: &str| s.parse::<u32>().is_ok_and(|n| (1..=65535).contains(&n));
     match range.split_once('-') {
-        Some((lo, hi)) => valid_num(lo) && valid_num(hi) && lo.parse::<u32>().unwrap_or(0) <= hi.parse::<u32>().unwrap_or(0),
+        Some((lo, hi)) => {
+            valid_num(lo) && valid_num(hi) && lo.parse::<u32>().unwrap_or(0) <= hi.parse::<u32>().unwrap_or(0)
+        }
         None => valid_num(range),
     }
 }
@@ -56,9 +59,7 @@ pub fn valid_port_spec(spec: &str) -> bool {
 pub fn valid_cidr(value: &str) -> bool {
     match value.split_once('/') {
         Some((ip, prefix)) => {
-            ip.parse::<IpAddr>().is_ok()
-                && prefix.parse::<u32>().is_ok_and(|n| n <= 32)
-                && !prefix.is_empty()
+            ip.parse::<IpAddr>().is_ok() && prefix.parse::<u32>().is_ok_and(|n| n <= 32) && !prefix.is_empty()
         }
         None => value.parse::<IpAddr>().is_ok(),
     }
@@ -187,11 +188,7 @@ fn parse_all_zones(text: &str) -> Vec<ZoneInfo> {
 }
 
 pub async fn overview() -> FirewallOverview {
-    let (default_zone, state, all_zones) = tokio::join!(
-        run(&["default-zone"]),
-        run(&["state"]),
-        run(&["all-zones"]),
-    );
+    let (default_zone, state, all_zones) = tokio::join!(run(&["default-zone"]), run(&["state"]), run(&["all-zones"]),);
 
     FirewallOverview {
         running: state.trim() == "running",
@@ -256,7 +253,10 @@ mod tests {
         assert_eq!(parsed.len(), 2);
         assert!(parsed[0].active);
         assert_eq!(parsed[0].interfaces, vec!["eth0".to_string()]);
-        assert_eq!(parsed[0].services, vec!["http".to_string(), "https".to_string(), "ssh".to_string()]);
+        assert_eq!(
+            parsed[0].services,
+            vec!["http".to_string(), "https".to_string(), "ssh".to_string()]
+        );
         assert_eq!(parsed[0].ports, vec!["8443-8453/tcp".to_string()]);
         assert_eq!(parsed[0].target, "");
         assert_eq!(parsed[1].target, "%%REJECT%%");

@@ -51,9 +51,7 @@ watch(
     },
 );
 
-const fileOptions = computed(() =>
-    props.module.files.map((file) => ({ value: file.path, label: file.label })),
-);
+const fileOptions = computed(() => props.module.files.map((file) => ({ value: file.path, label: file.label })));
 
 const testing = ref(false);
 
@@ -204,9 +202,7 @@ async function startSetup() {
     setupBusy.value = true;
 
     try {
-        const tokenEntry = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
 
         const response = await fetch(`/servers/${props.module.id}/setup`, {
@@ -250,7 +246,6 @@ function capitalize(value: string): string {
     <Head :title="module.label" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" :title="module.label" subtitle="Server Modules">
-
         <GlassCard :title="module.label">
             <template #actions>
                 <span
@@ -325,8 +320,8 @@ function capitalize(value: string): string {
         <GlassCard v-if="!module.installed" title="Belum Setup">
             <p class="text-sm leading-relaxed text-white/50">
                 Modul ini belum terpasang di server. Setup akan memasang paket
-                <span class="font-mono text-white/80">{{ module.package }}</span> melalui apt dan menampilkan
-                progresnya langsung. Bila paket tidak tersedia di repositori, log instalasi akan menunjukkannya.
+                <span class="font-mono text-white/80">{{ module.package }}</span> melalui apt dan menampilkan progresnya
+                langsung. Bila paket tidak tersedia di repositori, log instalasi akan menunjukkannya.
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
                 <button
@@ -370,7 +365,9 @@ function capitalize(value: string): string {
                             @click="selectFile(file.path)"
                         >
                             <span class="block truncate text-xs font-medium">{{ file.label }}</span>
-                            <span class="mt-0.5 block truncate font-mono text-[11px] text-white/30">{{ file.path }}</span>
+                            <span class="mt-0.5 block truncate font-mono text-[11px] text-white/30">{{
+                                file.path
+                            }}</span>
                         </button>
                     </li>
                     <li v-if="module.files.length === 0" class="px-2 py-3 text-sm text-white/30">
@@ -384,12 +381,7 @@ function capitalize(value: string): string {
                     <span class="font-mono text-[11px] text-white/30">{{ file_exists ? 'ada' : 'belum ada' }}</span>
                 </template>
                 <template v-if="selectedFile">
-                    <textarea
-                        v-model="content"
-                        rows="24"
-                        spellcheck="false"
-                        class="glass-editor resize-y"
-                    />
+                    <textarea v-model="content" rows="24" spellcheck="false" class="glass-editor resize-y" />
                     <div class="mt-4 flex items-center justify-between gap-3">
                         <p class="text-xs text-white/30">
                             Tersimpan hanya bila lolos validasi layanan terkait; backup lama disimpan otomatis.
@@ -398,7 +390,9 @@ function capitalize(value: string): string {
                             <button
                                 type="button"
                                 :disabled="testing || !file_exists"
-                                :title="file_exists ? 'Uji konfigurasi saat ini tanpa mengubah apa pun' : 'File belum ada'"
+                                :title="
+                                    file_exists ? 'Uji konfigurasi saat ini tanpa mengubah apa pun' : 'File belum ada'
+                                "
                                 class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                                 @click="testConfig"
                             >
@@ -424,19 +418,39 @@ function capitalize(value: string): string {
                     <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">
                         {{ module.id === 'bind' ? 'Domain zone' : 'Server name' }}
                     </span>
-                    <input v-model="vhostForm.server_name" type="text" required placeholder="contoh.co.id" class="glass-input font-mono text-xs" />
-                    <p v-if="vhostForm.errors.server_name" class="mt-1.5 text-xs text-rose-300">{{ vhostForm.errors.server_name }}</p>
+                    <input
+                        v-model="vhostForm.server_name"
+                        type="text"
+                        required
+                        placeholder="contoh.co.id"
+                        class="glass-input font-mono text-xs"
+                    />
+                    <p v-if="vhostForm.errors.server_name" class="mt-1.5 text-xs text-rose-300">
+                        {{ vhostForm.errors.server_name }}
+                    </p>
                 </label>
                 <label class="block">
                     <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Jenis</span>
                     <select v-model="vhostForm.kind" class="glass-input text-xs">
-                        <option v-for="option in kindOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        <option v-for="option in kindOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
                     </select>
                 </label>
                 <label class="block">
-                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">{{ targetLabel }}</span>
-                    <input v-model="vhostForm.target" type="text" :required="module.id !== 'bind'" :placeholder="targetPlaceholder" class="glass-input font-mono text-xs" />
-                    <p v-if="vhostForm.errors.target" class="mt-1.5 text-xs text-rose-300">{{ vhostForm.errors.target }}</p>
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">{{
+                        targetLabel
+                    }}</span>
+                    <input
+                        v-model="vhostForm.target"
+                        type="text"
+                        :required="module.id !== 'bind'"
+                        :placeholder="targetPlaceholder"
+                        class="glass-input font-mono text-xs"
+                    />
+                    <p v-if="vhostForm.errors.target" class="mt-1.5 text-xs text-rose-300">
+                        {{ vhostForm.errors.target }}
+                    </p>
                 </label>
                 <div class="sm:col-span-3">
                     <button
@@ -489,8 +503,8 @@ function capitalize(value: string): string {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">{{ module.id === 'bind' ? 'Buat zone?' : 'Buat vhost?' }}</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    <span class="font-mono text-white/80">{{ vhostForm.server_name }}</span> akan dibuat dan
-                    divalidasi sebelum layanan dimuat ulang.
+                    <span class="font-mono text-white/80">{{ vhostForm.server_name }}</span> akan dibuat dan divalidasi
+                    sebelum layanan dimuat ulang.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
                     <button
@@ -534,7 +548,7 @@ function capitalize(value: string): string {
                 <pre
                     ref="setupPre"
                     class="glass-scroll mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11px] leading-relaxed text-white/70"
-                >{{ setupLines.join('\n') || 'Menunggu output…' }}</pre>
+                    >{{ setupLines.join('\n') || 'Menunggu output…' }}</pre>
             </section>
         </div>
     </AppLayout>

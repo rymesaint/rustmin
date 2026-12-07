@@ -1,9 +1,9 @@
-use laravel::inertia::{self, Page, props};
-use std::path::{Path, PathBuf};
 use laravel::http::sse::EventStream;
+use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 use crate::services::system;
 
@@ -44,12 +44,12 @@ pub struct UpdatePackages {
     pub packages: Vec<String>,
 }
 
-pub async fn update_packages(
-    session: Session,
-    Valid(form): Valid<UpdatePackages>,
-) -> laravel::Result<Redirect> {
-    let available: std::collections::HashSet<String> =
-        system::upgradable_packages().await.into_iter().map(|pkg| pkg.name).collect();
+pub async fn update_packages(session: Session, Valid(form): Valid<UpdatePackages>) -> laravel::Result<Redirect> {
+    let available: std::collections::HashSet<String> = system::upgradable_packages()
+        .await
+        .into_iter()
+        .map(|pkg| pkg.name)
+        .collect();
 
     let mut selected: Vec<String> = Vec::new();
 

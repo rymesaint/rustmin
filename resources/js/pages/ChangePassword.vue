@@ -22,7 +22,9 @@ const form = useForm({
 });
 
 function submit() {
-    if (!window.confirm('Ubah password akun ini? Tetap masuk di sesi ini, gunakan password baru saat login berikutnya.')) {
+    if (
+        !window.confirm('Ubah password akun ini? Tetap masuk di sesi ini, gunakan password baru saat login berikutnya.')
+    ) {
         return;
     }
 
@@ -36,7 +38,6 @@ function submit() {
     <Head title="Ganti Password" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Ganti Password" subtitle="Akun">
-
         <div class="mx-auto w-full max-w-xl">
             <section class="glass-card p-6 sm:p-8">
                 <p class="text-xs uppercase tracking-[0.25em] text-white/35">Akun: {{ props.user }}</p>
@@ -48,7 +49,10 @@ function submit() {
 
                 <form class="mt-6 space-y-5" @submit.prevent="submit">
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="current">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="current"
+                        >
                             Password saat ini
                         </label>
                         <input
@@ -64,7 +68,10 @@ function submit() {
                     </div>
 
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="newpass">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="newpass"
+                        >
                             Password baru
                         </label>
                         <input
@@ -74,12 +81,17 @@ function submit() {
                             autocomplete="new-password"
                             class="glass-input"
                         />
-                        <p v-if="form.errors.password" class="mt-1.5 text-xs text-rose-300">{{ form.errors.password }}</p>
+                        <p v-if="form.errors.password" class="mt-1.5 text-xs text-rose-300">
+                            {{ form.errors.password }}
+                        </p>
                         <p class="mt-1.5 text-xs text-white/30">Minimal {{ props.passwordMinLength ?? 8 }} karakter.</p>
                     </div>
 
                     <div>
-                        <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="confirm">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="confirm"
+                        >
                             Konfirmasi password baru
                         </label>
                         <input

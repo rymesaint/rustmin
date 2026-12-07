@@ -62,7 +62,9 @@ const filtered = computed(() => {
                     class="flex items-center justify-between gap-3 rounded-xl px-2 py-3 transition hover:bg-white/[0.04]"
                 >
                     <span class="flex min-w-0 items-center gap-3">
-                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-400/10 font-mono text-xs font-semibold uppercase text-indigo-300">
+                        <span
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-400/10 font-mono text-xs font-semibold uppercase text-indigo-300"
+                        >
                             {{ domain.slice(0, 1) }}
                         </span>
                         <span class="truncate font-mono text-sm text-white/80">{{ domain }}</span>

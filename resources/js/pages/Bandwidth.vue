@@ -149,8 +149,8 @@ const totalTx = computed(() => interfaces.value.reduce((sum, stat) => sum + stat
                 </table>
             </div>
             <p class="mt-4 text-xs leading-relaxed text-white/35">
-                Kecepatan diukur ulang tiap 2 detik (sampel 0,6 detik di server). Total adalah counter kernel sejak
-                boot terakhir — bukan rekap harian/bulanan.
+                Kecepatan diukur ulang tiap 2 detik (sampel 0,6 detik di server). Total adalah counter kernel sejak boot
+                terakhir — bukan rekap harian/bulanan.
             </p>
         </GlassCard>
     </AppLayout>

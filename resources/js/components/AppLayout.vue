@@ -267,11 +267,7 @@ const breadcrumbs = computed<Crumb[]>(() => {
         }
 
         const id = segments[1] ?? '';
-        return [
-            { label: 'Server' },
-            { label: 'Server Modules', href: '/servers' },
-            { label: MODULE_LABELS[id] ?? id },
-        ];
+        return [{ label: 'Server' }, { label: 'Server Modules', href: '/servers' }, { label: MODULE_LABELS[id] ?? id }];
     }
 
     const trails: Record<string, Crumb[]> = {
@@ -428,8 +424,12 @@ function logout() {
 
 <template>
     <div class="relative min-h-screen overflow-hidden bg-[#060913] text-white">
-        <div class="pointer-events-none fixed -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-indigo-500/25 blur-3xl" />
-        <div class="pointer-events-none fixed -bottom-48 -right-32 h-[30rem] w-[30rem] rounded-full bg-fuchsia-500/15 blur-3xl" />
+        <div
+            class="pointer-events-none fixed -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-indigo-500/25 blur-3xl"
+        />
+        <div
+            class="pointer-events-none fixed -bottom-48 -right-32 h-[30rem] w-[30rem] rounded-full bg-fuchsia-500/15 blur-3xl"
+        />
         <div class="pointer-events-none fixed left-1/3 top-1/2 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
 
         <div class="relative z-10 flex min-h-screen">
@@ -461,12 +461,7 @@ function logout() {
                         <circle cx="11" cy="11" r="7" />
                         <path d="m20 20-3.5-3.5" />
                     </svg>
-                    <input
-                        v-model="menuSearch"
-                        type="search"
-                        placeholder="Cari menu…"
-                        class="glass-input pl-9"
-                    />
+                    <input v-model="menuSearch" type="search" placeholder="Cari menu…" class="glass-input pl-9" />
                     <button
                         v-if="menuSearch"
                         type="button"
@@ -474,13 +469,25 @@ function logout() {
                         aria-label="Bersihkan pencarian menu"
                         @click="menuSearch = ''"
                     >
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                        <svg
+                            class="h-3.5 w-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.5"
+                            stroke-linecap="round"
+                            aria-hidden="true"
+                        >
                             <path d="M18 6 6 18M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
 
-                <nav ref="menuNav" class="glass-scroll mt-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1" @scroll="saveSidebarScroll">
+                <nav
+                    ref="menuNav"
+                    class="glass-scroll mt-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+                    @scroll="saveSidebarScroll"
+                >
                     <div v-for="group in visibleGroups" :key="group.id">
                         <button
                             type="button"
@@ -581,7 +588,9 @@ function logout() {
                             class="hidden items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-xs text-emerald-300 sm:flex"
                         >
                             <span class="relative flex h-2 w-2">
-                                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                                <span
+                                    class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60"
+                                />
                                 <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
                             </span>
                             Online
@@ -598,7 +607,11 @@ function logout() {
                 </header>
 
                 <main class="flex-1 space-y-5 px-5 py-6 sm:px-8">
-                    <nav v-if="breadcrumbs.length > 1" aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <nav
+                        v-if="breadcrumbs.length > 1"
+                        aria-label="Breadcrumb"
+                        class="flex flex-wrap items-center gap-1.5 text-xs"
+                    >
                         <template v-for="(crumb, index) in breadcrumbs" :key="index">
                             <svg
                                 v-if="index > 0"
@@ -628,7 +641,9 @@ function logout() {
             </div>
         </div>
 
-        <div class="pointer-events-none fixed right-4 top-4 z-[60] flex w-[min(92vw,380px)] flex-col gap-2 sm:right-6 sm:top-6">
+        <div
+            class="pointer-events-none fixed right-4 top-4 z-[60] flex w-[min(92vw,380px)] flex-col gap-2 sm:right-6 sm:top-6"
+        >
             <div
                 v-for="toast in toasts"
                 :key="toast.id"
@@ -670,7 +685,15 @@ function logout() {
                     aria-label="Tutup notifikasi"
                     @click="dismissToast(toast.id)"
                 >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                    <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                    >
                         <path d="M18 6 6 18M6 6l12 12" />
                     </svg>
                 </button>

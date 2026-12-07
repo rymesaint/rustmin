@@ -1,8 +1,8 @@
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
-use serde::Serialize;
 use laravel::prelude::*;
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::config::services::{Panel, Webmin};
 use crate::services::{settings, system};
@@ -111,10 +111,7 @@ pub struct PasswordPolicy {
     pub require_current: Option<String>,
 }
 
-pub async fn password_policy(
-    session: Session,
-    Valid(form): Valid<PasswordPolicy>,
-) -> laravel::Result<Redirect> {
+pub async fn password_policy(session: Session, Valid(form): Valid<PasswordPolicy>) -> laravel::Result<Redirect> {
     if !(6..=64).contains(&form.min_length) {
         invalid!(min_length => "Panjang minimal password harus antara 6 dan 64 karakter.");
     }
@@ -169,9 +166,7 @@ pub async fn env_set(session: Session, Valid(form): Valid<EnvChange>) -> laravel
 
     let valid = match key.as_str() {
         "LOG_LEVEL" => matches!(value.as_str(), "error" | "warn" | "info" | "debug" | "trace"),
-        "SESSION_LIFETIME" => value
-            .parse::<u32>()
-            .is_ok_and(|minutes| (5..=10080).contains(&minutes)),
+        "SESSION_LIFETIME" => value.parse::<u32>().is_ok_and(|minutes| (5..=10080).contains(&minutes)),
         "APP_URL" => {
             value.starts_with("https://")
                 && !value.contains(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ';' || c == '$')
@@ -224,11 +219,7 @@ pub struct TlsChange {
 }
 
 pub async fn tls(session: Session, Valid(form): Valid<TlsChange>) -> laravel::Result<Redirect> {
-    let protocols: Vec<String> = form
-        .protocols
-        .split_whitespace()
-        .map(str::to_string)
-        .collect();
+    let protocols: Vec<String> = form.protocols.split_whitespace().map(str::to_string).collect();
 
     if protocols.is_empty() || protocols.iter().any(|p| p != "TLSv1.2" && p != "TLSv1.3") {
         invalid!(protocols => "Pilih minimal satu protokol: TLSv1.2 dan/atau TLSv1.3.");

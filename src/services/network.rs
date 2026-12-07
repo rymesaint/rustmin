@@ -28,7 +28,9 @@ pub struct Route {
 pub fn valid_iface(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
         && Path::new(&format!("/sys/class/net/{name}")).exists()
 }
 
@@ -41,9 +43,7 @@ pub fn valid_dest(value: &str) -> bool {
         return true;
     }
     match value.split_once('/') {
-        Some((ip, prefix)) => {
-            valid_ipv4(ip) && !prefix.is_empty() && prefix.parse::<u32>().is_ok_and(|n| n <= 32)
-        }
+        Some((ip, prefix)) => valid_ipv4(ip) && !prefix.is_empty() && prefix.parse::<u32>().is_ok_and(|n| n <= 32),
         None => valid_ipv4(value),
     }
 }
@@ -154,10 +154,13 @@ fn parse_macs(text: &str) -> std::collections::HashMap<String, String> {
             if let Some(rest) = trimmed.split_once(':') {
                 current = rest.0.split('@').next().map(str::to_string);
             }
-        } else if let Some(rest) = trimmed.strip_prefix("link/ether ") {
-            if let Some(name) = &current {
-                map.insert(name.clone(), rest.split_whitespace().next().unwrap_or_default().to_string());
-            }
+        } else if let Some(rest) = trimmed.strip_prefix("link/ether ")
+            && let Some(name) = &current
+        {
+            map.insert(
+                name.clone(),
+                rest.split_whitespace().next().unwrap_or_default().to_string(),
+            );
         }
     }
 
@@ -229,10 +232,7 @@ pub fn nameservers() -> Vec<String> {
 }
 
 pub async fn apply_dns(nameservers: &[String]) -> bool {
-    if nameservers.is_empty()
-        || nameservers.len() > 16
-        || !nameservers.iter().all(|ip| valid_ipv4(ip))
-    {
+    if nameservers.is_empty() || nameservers.len() > 16 || !nameservers.iter().all(|ip| valid_ipv4(ip)) {
         return false;
     }
     let content = nameservers
@@ -349,7 +349,7 @@ async fn ok_stdin(args: &[&str], data: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_dest, valid_dns_line, valid_hosts_content, valid_hostname};
+    use super::{valid_dest, valid_dns_line, valid_hostname, valid_hosts_content};
 
     #[test]
     fn validates_network_inputs() {
@@ -357,7 +357,7 @@ mod tests {
         assert!(valid_dest("192.0.2.0/24"));
         assert!(!valid_dest("999.0.0.0/24"));
         assert!(!valid_dest("192.0.2.0/99"));
-        assert!(valid_hostname("rumod.rumahmode.co.id"));
+        assert!(valid_hostname("panel.example.co.id"));
         assert!(!valid_hostname("-bad-"));
         assert!(!valid_hostname("a..b"));
         assert!(valid_dns_line("nameserver 8.8.8.8"));

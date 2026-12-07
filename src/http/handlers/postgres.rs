@@ -26,7 +26,12 @@ async fn resolve_cluster(requested: Option<String>) -> (Vec<postgres::ClusterInf
     let clusters = postgres::clusters().await;
     let version = requested
         .filter(|value| clusters.iter().any(|cluster| &cluster.version == value))
-        .unwrap_or_else(|| clusters.first().map(|c| c.version.clone()).unwrap_or_else(|| "16".to_string()));
+        .unwrap_or_else(|| {
+            clusters
+                .first()
+                .map(|c| c.version.clone())
+                .unwrap_or_else(|| "16".to_string())
+        });
     let port = postgres::port_for_cluster(&clusters, &version).unwrap_or_else(|| "5432".to_string());
 
     (clusters, version, port)
@@ -69,15 +74,12 @@ pub async fn show_tables(session: Session, Query(filters): Query<PostgresFilters
     let (clusters, cluster_version, port) = resolve_cluster(filters.cluster.clone()).await;
     let requested = filters.db.clone().filter(|db| postgres::valid_ident(db));
 
-    let (databases, fetched) = tokio::join!(
-        postgres::databases(&port),
-        async {
-            match &requested {
-                Some(db) => postgres::tables(&port, db).await,
-                None => Vec::new(),
-            }
-        },
-    );
+    let (databases, fetched) = tokio::join!(postgres::databases(&port), async {
+        match &requested {
+            Some(db) => postgres::tables(&port, db).await,
+            None => Vec::new(),
+        }
+    },);
 
     let selected_db = requested.filter(|db| databases.iter().any(|entry| &entry.name == db));
     let tables = if selected_db.is_some() { fetched } else { Vec::new() };
@@ -100,22 +102,22 @@ pub async fn show_data(session: Session, Query(filters): Query<PostgresFilters>)
     let (clusters, cluster_version, port) = resolve_cluster(filters.cluster.clone()).await;
     let requested = filters.db.clone().filter(|db| postgres::valid_ident(db));
 
-    let (databases, fetched) = tokio::join!(
-        postgres::databases(&port),
-        async {
-            match &requested {
-                Some(db) => postgres::tables(&port, db).await,
-                None => Vec::new(),
-            }
-        },
-    );
+    let (databases, fetched) = tokio::join!(postgres::databases(&port), async {
+        match &requested {
+            Some(db) => postgres::tables(&port, db).await,
+            None => Vec::new(),
+        }
+    },);
 
     let selected_db = requested.filter(|db| databases.iter().any(|entry| &entry.name == db));
     let tables = if selected_db.is_some() { fetched } else { Vec::new() };
     let schema = effective_schema(&filters);
 
     let selected_table = filters.table.clone().filter(|table| {
-        postgres::valid_ident(table) && tables.iter().any(|entry| &entry.name == table && entry.schema == schema)
+        postgres::valid_ident(table)
+            && tables
+                .iter()
+                .any(|entry| &entry.name == table && entry.schema == schema)
     });
 
     let (mut columns, pk, rows_data) = match (&selected_db, &selected_table) {
@@ -158,15 +160,12 @@ pub async fn show_data(session: Session, Query(filters): Query<PostgresFilters>)
 
 pub async fn show_users(session: Session, Query(filters): Query<PostgresFilters>) -> Page {
     let (clusters, cluster_version, port) = resolve_cluster(filters.cluster.clone()).await;
-    let (users, grants) = tokio::join!(
-        postgres::users(&port),
-        async {
-            match &filters.grant_user {
-                Some(user) => postgres::grants(&port, user).await,
-                None => Vec::new(),
-            }
-        },
-    );
+    let (users, grants) = tokio::join!(postgres::users(&port), async {
+        match &filters.grant_user {
+            Some(user) => postgres::grants(&port, user).await,
+            None => Vec::new(),
+        }
+    },);
 
     inertia::render(
         "PostgresUsers",
@@ -185,16 +184,12 @@ pub async fn show_users(session: Session, Query(filters): Query<PostgresFilters>
 
 pub async fn show_grants(session: Session, Query(filters): Query<PostgresFilters>) -> Page {
     let (clusters, cluster_version, port) = resolve_cluster(filters.cluster.clone()).await;
-    let (users, databases, grants) = tokio::join!(
-        postgres::users(&port),
-        postgres::databases(&port),
-        async {
-            match &filters.grant_user {
-                Some(user) => postgres::grants(&port, user).await,
-                None => Vec::new(),
-            }
-        },
-    );
+    let (users, databases, grants) = tokio::join!(postgres::users(&port), postgres::databases(&port), async {
+        match &filters.grant_user {
+            Some(user) => postgres::grants(&port, user).await,
+            None => Vec::new(),
+        }
+    },);
 
     inertia::render(
         "PostgresGrants",
@@ -211,7 +206,6 @@ pub async fn show_grants(session: Session, Query(filters): Query<PostgresFilters
         },
     )
 }
-
 
 pub async fn show_wal(session: Session, Query(filters): Query<PostgresFilters>) -> Page {
     let (clusters, cluster_version, port) = resolve_cluster(filters.cluster.clone()).await;
@@ -256,7 +250,7 @@ pub async fn show_ssl(session: Session, Query(filters): Query<PostgresFilters>) 
 }
 
 pub async fn show_admin_password(session: Session, Query(filters): Query<PostgresFilters>) -> Page {
-    let (clusters, cluster_version, port) = resolve_cluster(filters.cluster.clone()).await;
+    let (clusters, cluster_version, _port) = resolve_cluster(filters.cluster.clone()).await;
     inertia::render(
         "PostgresAdminPassword",
         props! {
@@ -298,10 +292,7 @@ pub struct DropDatabase {
     pub name: String,
 }
 
-pub async fn create_database(
-    session: Session,
-    Valid(form): Valid<CreateDatabase>,
-) -> laravel::Result<Redirect> {
+pub async fn create_database(session: Session, Valid(form): Valid<CreateDatabase>) -> laravel::Result<Redirect> {
     let (_, _, port) = resolve_cluster(form.cluster.clone()).await;
     let name = form.name.trim().to_string();
 
@@ -318,10 +309,7 @@ pub async fn create_database(
     }
 }
 
-pub async fn rename_database(
-    session: Session,
-    Valid(form): Valid<RenameDatabase>,
-) -> laravel::Result<Redirect> {
+pub async fn rename_database(session: Session, Valid(form): Valid<RenameDatabase>) -> laravel::Result<Redirect> {
     let (_, _, port) = resolve_cluster(form.cluster.clone()).await;
     let old = form.old_name.trim().to_string();
     let new = form.new_name.trim().to_string();
@@ -343,10 +331,7 @@ pub async fn rename_database(
     }
 }
 
-pub async fn drop_database(
-    session: Session,
-    Valid(form): Valid<DropDatabase>,
-) -> laravel::Result<Redirect> {
+pub async fn drop_database(session: Session, Valid(form): Valid<DropDatabase>) -> laravel::Result<Redirect> {
     let (_, _, port) = resolve_cluster(form.cluster.clone()).await;
     let name = form.name.trim().to_string();
 
@@ -535,7 +520,15 @@ pub struct DeleteRow {
 
 pub async fn delete_row(session: Session, Valid(form): Valid<DeleteRow>) -> laravel::Result<Redirect> {
     let (_, _, port) = resolve_cluster(form.cluster.clone()).await;
-    let ok = postgres::delete_row(&port, &form.db, &form.schema, &form.table, &form.pk_column, &form.pk_value).await;
+    let ok = postgres::delete_row(
+        &port,
+        &form.db,
+        &form.schema,
+        &form.table,
+        &form.pk_column,
+        &form.pk_value,
+    )
+    .await;
 
     tracing::info!(actor = %actor(&session), db = %form.db, table = %form.table, ok, "pg row delete");
 
@@ -555,11 +548,7 @@ pub struct AdminPassword {
     pub password_confirmation: String,
 }
 
-
-pub async fn admin_password(
-    session: Session,
-    Valid(form): Valid<AdminPassword>,
-) -> laravel::Result<Redirect> {
+pub async fn admin_password(session: Session, Valid(form): Valid<AdminPassword>) -> laravel::Result<Redirect> {
     let (_, _, port) = resolve_cluster(form.cluster.clone()).await;
     if form.password != form.password_confirmation {
         invalid!(password_confirmation => "Konfirmasi password tidak cocok.");
@@ -587,10 +576,7 @@ pub struct TestConnection {
     pub cluster: Option<String>,
 }
 
-pub async fn test_connection(
-    session: Session,
-    Valid(form): Valid<TestConnection>,
-) -> laravel::Result<Redirect> {
+pub async fn test_connection(session: Session, Valid(form): Valid<TestConnection>) -> laravel::Result<Redirect> {
     let (_, _, port) = resolve_cluster(form.cluster.clone()).await;
     let result = postgres::ping(&port).await;
     tracing::info!(actor = %actor(&session), result, "pg connection test");
@@ -766,10 +752,7 @@ pub async fn backup_download(Query(filters): Query<BackupDownloadFilters>) -> la
     Ok(File::download(path))
 }
 
-pub async fn backup_delete(
-    session: Session,
-    Valid(form): Valid<BackupDatabase>,
-) -> laravel::Result<Redirect> {
+pub async fn backup_delete(session: Session, Valid(form): Valid<BackupDatabase>) -> laravel::Result<Redirect> {
     let name = form.name.trim().to_string();
     let ok = postgres::delete_dump(&name);
 

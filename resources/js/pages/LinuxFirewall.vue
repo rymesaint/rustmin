@@ -92,15 +92,19 @@ function submitDelete() {
             </template>
             <p class="text-xs leading-relaxed text-amber-200/80">
                 Perhatian: firewalld aktif di server ini dan mengelola aturan nftable-nya sendiri. Rule iptables
-                langsung di sini dapat tertimpa saat firewalld dimuat ulang. Gunakan halaman Firewalld untuk
-                perubahan utama; halaman ini untuk melihat dan mengelola rule iptables manual (mis. rule fail2ban).
+                langsung di sini dapat tertimpa saat firewalld dimuat ulang. Gunakan halaman Firewalld untuk perubahan
+                utama; halaman ini untuk melihat dan mengelola rule iptables manual (mis. rule fail2ban).
             </p>
             <div class="mt-4 flex flex-wrap items-center gap-1.5">
                 <span class="mr-1 text-[11px] uppercase tracking-wider text-white/40">Keluarga IP</span>
                 <button
                     type="button"
                     class="rounded-lg border px-3 py-2 font-mono text-xs transition"
-                    :class="family === 'ipv4' ? 'border-indigo-400/40 bg-indigo-400/15 text-white' : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'"
+                    :class="
+                        family === 'ipv4'
+                            ? 'border-indigo-400/40 bg-indigo-400/15 text-white'
+                            : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'
+                    "
                     @click="selectFamily('ipv4')"
                 >
                     IPv4 (iptables)
@@ -108,7 +112,11 @@ function submitDelete() {
                 <button
                     type="button"
                     class="rounded-lg border px-3 py-2 font-mono text-xs transition"
-                    :class="family === 'ipv6' ? 'border-indigo-400/40 bg-indigo-400/15 text-white' : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'"
+                    :class="
+                        family === 'ipv6'
+                            ? 'border-indigo-400/40 bg-indigo-400/15 text-white'
+                            : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'
+                    "
                     @click="selectFamily('ipv6')"
                 >
                     IPv6 (ip6tables)
@@ -120,7 +128,11 @@ function submitDelete() {
                     :key="name"
                     type="button"
                     class="rounded-lg border px-3 py-2 font-mono text-xs transition"
-                    :class="name === table ? 'border-indigo-400/40 bg-indigo-400/15 text-white' : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'"
+                    :class="
+                        name === table
+                            ? 'border-indigo-400/40 bg-indigo-400/15 text-white'
+                            : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'
+                    "
                     @click="selectTable(name)"
                 >
                     {{ name }}
@@ -132,7 +144,13 @@ function submitDelete() {
             <template #actions>
                 <span
                     class="rounded-full px-2.5 py-1 font-mono text-[11px]"
-                    :class="chain.policy === 'ACCEPT' ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : chain.policy === 'DROP' ? 'border border-rose-400/25 bg-rose-400/10 text-rose-300' : 'border border-white/10 bg-white/5 text-white/45'"
+                    :class="
+                        chain.policy === 'ACCEPT'
+                            ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                            : chain.policy === 'DROP'
+                              ? 'border border-rose-400/25 bg-rose-400/10 text-rose-300'
+                              : 'border border-white/10 bg-white/5 text-white/45'
+                    "
                 >
                     {{ chain.policy || '—' }}
                 </span>
@@ -153,7 +171,9 @@ function submitDelete() {
                         Hapus
                     </button>
                 </div>
-                <p v-if="chain.rules.length === 0" class="px-1 py-3 text-center text-white/30">Tidak ada rule di chain ini.</p>
+                <p v-if="chain.rules.length === 0" class="px-1 py-3 text-center text-white/30">
+                    Tidak ada rule di chain ini.
+                </p>
             </div>
         </GlassCard>
 
@@ -186,11 +206,25 @@ function submitDelete() {
                 </label>
                 <label class="block">
                     <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Sumber (opsional)</span>
-                    <input v-model="formSource" type="text" :placeholder="family === 'ipv6' ? '2001:db8::/32' : '192.0.2.0/24'" spellcheck="false" class="glass-input w-44 font-mono text-xs" />
+                    <input
+                        v-model="formSource"
+                        type="text"
+                        :placeholder="family === 'ipv6' ? '2001:db8::/32' : '192.0.2.0/24'"
+                        spellcheck="false"
+                        class="glass-input w-44 font-mono text-xs"
+                    />
                 </label>
                 <label class="block">
-                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Port tujuan (opsional)</span>
-                    <input v-model="formDport" type="text" placeholder="443" spellcheck="false" class="glass-input w-32 font-mono text-xs" />
+                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                        >Port tujuan (opsional)</span
+                    >
+                    <input
+                        v-model="formDport"
+                        type="text"
+                        placeholder="443"
+                        spellcheck="false"
+                        class="glass-input w-32 font-mono text-xs"
+                    />
                 </label>
                 <button
                     type="submit"
@@ -200,29 +234,67 @@ function submitDelete() {
                 </button>
             </form>
             <p v-if="errors.chain" class="mt-2 text-xs text-rose-300">{{ errors.chain }}</p>
-            <p class="mt-3 text-xs text-white/35">Rule ditambah di akhir chain pada tabel {{ table }} dan berlaku segera. Rule runtime ini hilang bila firewalld/flush me-reset tabel.</p>
+            <p class="mt-3 text-xs text-white/35">
+                Rule ditambah di akhir chain pada tabel {{ table }} dan berlaku segera. Rule runtime ini hilang bila
+                firewalld/flush me-reset tabel.
+            </p>
         </GlassCard>
 
-        <div v-if="confirmAdd" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmAdd = false">
+        <div
+            v-if="confirmAdd"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmAdd = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Tambah rule?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/70">
-                    {{ binName }} -t {{ table }} -A {{ formChain }}<template v-if="formProto !== 'all'"> -p {{ formProto }}</template><template v-if="formSource.trim()"> -s {{ formSource.trim() }}</template><template v-if="formDport.trim()"> --dport {{ formDport.trim() }}</template> -j {{ formTarget }}
+                    {{ binName }} -t {{ table }} -A {{ formChain
+                    }}<template v-if="formProto !== 'all'"> -p {{ formProto }}</template
+                    ><template v-if="formSource.trim()"> -s {{ formSource.trim() }}</template
+                    ><template v-if="formDport.trim()"> --dport {{ formDport.trim() }}</template> -j {{ formTarget }}
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmAdd = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitAdd">Tambah rule</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmAdd = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitAdd"
+                    >
+                        Tambah rule
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="deleteTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="deleteTarget = null">
+        <div
+            v-if="deleteTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="deleteTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus rule?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/70">{{ deleteTarget.spec }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDelete">Hapus rule</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDelete"
+                    >
+                        Hapus rule
+                    </button>
                 </div>
             </section>
         </div>

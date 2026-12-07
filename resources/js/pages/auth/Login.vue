@@ -17,8 +17,12 @@ function submit() {
     <Head title="Masuk" />
 
     <main class="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#060913] px-4 text-white">
-        <div class="pointer-events-none absolute -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-indigo-500/30 blur-3xl" />
-        <div class="pointer-events-none absolute -bottom-48 -right-32 h-[30rem] w-[30rem] rounded-full bg-fuchsia-500/20 blur-3xl" />
+        <div
+            class="pointer-events-none absolute -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-indigo-500/30 blur-3xl"
+        />
+        <div
+            class="pointer-events-none absolute -bottom-48 -right-32 h-[30rem] w-[30rem] rounded-full bg-fuchsia-500/20 blur-3xl"
+        />
         <div class="pointer-events-none absolute left-1/3 top-1/2 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
 
         <section
@@ -27,14 +31,15 @@ function submit() {
             <div class="mb-8">
                 <p class="text-xs uppercase tracking-[0.3em] text-white/40">RustMin</p>
                 <h1 class="mt-2 text-3xl font-semibold tracking-tight">Server Panel</h1>
-                <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Masuk dengan akun server kamu.
-                </p>
+                <p class="mt-2 text-sm leading-relaxed text-white/50">Masuk dengan akun server kamu.</p>
             </div>
 
             <form class="space-y-5" @submit.prevent="submit">
                 <div>
-                    <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="username">
+                    <label
+                        class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        for="username"
+                    >
                         Username
                     </label>
                     <input
@@ -50,7 +55,10 @@ function submit() {
                 </div>
 
                 <div>
-                    <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50" for="password">
+                    <label
+                        class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        for="password"
+                    >
                         Password
                     </label>
                     <input

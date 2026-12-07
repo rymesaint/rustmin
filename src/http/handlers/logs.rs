@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-use crate::services::{logs, services, system};
+use crate::services::{logs, service_control, system};
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -25,7 +25,7 @@ pub async fn show(session: Session, Query(filters): Query<LogFilters>) -> Page {
         None => logs::journal(filters.unit.as_deref(), filters.priority.as_deref(), filters.lines).await,
     };
 
-    let units: Vec<String> = services::allowed_names()
+    let units: Vec<String> = service_control::allowed_names()
         .iter()
         .copied()
         .map(str::to_string)

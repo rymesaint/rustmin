@@ -239,7 +239,10 @@ function confirmRun() {
 type CreateKind = 'top' | 'subserver' | 'subdomain' | 'alias';
 
 const KIND_INFO: Record<CreateKind, { label: string; hint: string }> = {
-    top: { label: 'Virtual Server', hint: 'Server top-level baru dengan user, home directory, dan login panel sendiri.' },
+    top: {
+        label: 'Virtual Server',
+        hint: 'Server top-level baru dengan user, home directory, dan login panel sendiri.',
+    },
     subserver: { label: 'Sub-Server', hint: 'Virtual server baru di bawah user pemilik server induk yang dipilih.' },
     subdomain: { label: 'Subdomain', hint: 'Subdomain di bawah server induk, HTML-nya di public_html/subdomain.' },
     alias: { label: 'Alias Server', hint: 'Nama domain lain yang mengarah ke website server target.' },
@@ -259,7 +262,20 @@ const createFeatures = ref<string[]>(['web', 'dns', 'mail', 'mysql']);
 
 const featureChoices = computed(() =>
     props.features.filter((f) =>
-        ['unix', 'dir', 'webmin', 'web', 'dns', 'mail', 'mysql', 'postgres', 'logrotate', 'spam', 'ftp', 'ssl'].includes(f.code),
+        [
+            'unix',
+            'dir',
+            'webmin',
+            'web',
+            'dns',
+            'mail',
+            'mysql',
+            'postgres',
+            'logrotate',
+            'spam',
+            'ftp',
+            'ssl',
+        ].includes(f.code),
     ),
 );
 
@@ -520,7 +536,10 @@ const appDbType = ref('mysql');
 const appDbName = ref('');
 const appNewDb = ref(false);
 const availableOptions = computed(() =>
-    props.availableScripts.map((s) => ({ value: s.script_type, label: s.name ? `${s.name} (${s.script_type})` : s.script_type })),
+    props.availableScripts.map((s) => ({
+        value: s.script_type,
+        label: s.name ? `${s.name} (${s.script_type})` : s.script_type,
+    })),
 );
 
 async function submitScript() {
@@ -538,9 +557,7 @@ async function submitScript() {
 // --- DNS ---
 
 const dnsEnabled = computed(() => props.info?.features.includes('dns') ?? false);
-const hasSpf = computed(() =>
-    props.dnsRecords.some((r) => r.record_type === 'TXT' && r.value.includes('v=spf1')),
-);
+const hasSpf = computed(() => props.dnsRecords.some((r) => r.record_type === 'TXT' && r.value.includes('v=spf1')));
 const hasDmarc = computed(() => props.dnsRecords.some((r) => r.name.includes('_dmarc')));
 
 const newRecordName = ref('');
@@ -679,7 +696,11 @@ watch(
 );
 
 function submitPhpVersion() {
-    router.post('/virtualservers/php-version', { domain: props.selected, version: phpVersionPick.value }, { preserveScroll: true });
+    router.post(
+        '/virtualservers/php-version',
+        { domain: props.selected, version: phpVersionPick.value },
+        { preserveScroll: true },
+    );
 }
 
 function submitPhpMode() {
@@ -698,7 +719,12 @@ const redirectDeleteTarget = ref<RedirectInfo | null>(null);
 function submitRedirect() {
     router.post(
         '/virtualservers/redirect',
-        { domain: props.selected, path: newRedirectPath.value.trim(), dest: newRedirectDest.value.trim(), exact: newRedirectExact.value },
+        {
+            domain: props.selected,
+            path: newRedirectPath.value.trim(),
+            dest: newRedirectDest.value.trim(),
+            exact: newRedirectExact.value,
+        },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -768,9 +794,12 @@ function submitDiskCalc() {
                 diskPollTimer = setInterval(async () => {
                     tries += 1;
                     try {
-                        const response = await fetch(`/virtualservers/disk-usage?domain=${encodeURIComponent(props.selected)}`, {
-                            headers: { Accept: 'application/json' },
-                        });
+                        const response = await fetch(
+                            `/virtualservers/disk-usage?domain=${encodeURIComponent(props.selected)}`,
+                            {
+                                headers: { Accept: 'application/json' },
+                            },
+                        );
                         const data = (await response.json()) as DiskUsage;
                         if (data.updated > diskBaseline) {
                             diskUsage.value = data;
@@ -794,9 +823,12 @@ async function loadLog(kind: string) {
     logKind.value = kind;
     logLoading.value = true;
     try {
-        const response = await fetch(`/virtualservers/logs?domain=${encodeURIComponent(props.selected)}&kind=${encodeURIComponent(kind)}`, {
-            headers: { Accept: 'application/json' },
-        });
+        const response = await fetch(
+            `/virtualservers/logs?domain=${encodeURIComponent(props.selected)}&kind=${encodeURIComponent(kind)}`,
+            {
+                headers: { Accept: 'application/json' },
+            },
+        );
         const data = (await response.json()) as { text: string };
         logText.value = data.text;
     } catch {
@@ -820,11 +852,16 @@ const LOG_KINDS = [
     <AppLayout :user="props.user" :hostname="props.hostname" title="Virtual Servers" subtitle="Sistem">
         <GlassCard title="Virtual Server">
             <template #actions>
-                <span class="text-xs text-white/30">{{ domains.length }} server · Virtualmin {{ domainsAvailable ? 'terhubung' : 'tidak terhubung' }}</span>
+                <span class="text-xs text-white/30"
+                    >{{ domains.length }} server · Virtualmin
+                    {{ domainsAvailable ? 'terhubung' : 'tidak terhubung' }}</span
+                >
             </template>
             <div class="flex flex-wrap items-end gap-2">
                 <label class="block min-w-64 flex-1 sm:max-w-sm">
-                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Virtual server terpilih</span>
+                    <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                        >Virtual server terpilih</span
+                    >
                     <SearchableSelect
                         :model-value="selected"
                         :options="domainOptions"
@@ -838,13 +875,19 @@ const LOG_KINDS = [
             </div>
         </GlassCard>
 
-        <div class="glass-scroll flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1.5 backdrop-blur-2xl">
+        <div
+            class="glass-scroll flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1.5 backdrop-blur-2xl"
+        >
             <button
                 v-for="tab in TABS"
                 :key="tab.id"
                 type="button"
                 class="shrink-0 rounded-xl px-3.5 py-2 text-xs font-medium transition"
-                :class="activeTab === tab.id ? 'bg-gradient-to-r from-white/15 to-white/[0.05] text-white shadow-lg shadow-black/20' : 'text-white/50 hover:bg-white/5 hover:text-white/80'"
+                :class="
+                    activeTab === tab.id
+                        ? 'bg-gradient-to-r from-white/15 to-white/[0.05] text-white shadow-lg shadow-black/20'
+                        : 'text-white/50 hover:bg-white/5 hover:text-white/80'
+                "
                 @click="activeTab = tab.id"
             >
                 {{ tab.label }}
@@ -854,11 +897,23 @@ const LOG_KINDS = [
         <template v-if="activeTab === 'create'">
             <GlassCard title="Buat Virtual Server Baru">
                 <div class="mb-5 flex flex-wrap items-center gap-2 text-xs">
-                    <span class="rounded-full px-3 py-1.5" :class="createStep === 1 ? 'bg-indigo-400/20 text-white' : 'bg-white/5 text-white/45'">1 · Jenis &amp; Domain</span>
+                    <span
+                        class="rounded-full px-3 py-1.5"
+                        :class="createStep === 1 ? 'bg-indigo-400/20 text-white' : 'bg-white/5 text-white/45'"
+                        >1 · Jenis &amp; Domain</span
+                    >
                     <span class="text-white/25">→</span>
-                    <span class="rounded-full px-3 py-1.5" :class="createStep === 2 ? 'bg-indigo-400/20 text-white' : 'bg-white/5 text-white/45'">2 · Fitur</span>
+                    <span
+                        class="rounded-full px-3 py-1.5"
+                        :class="createStep === 2 ? 'bg-indigo-400/20 text-white' : 'bg-white/5 text-white/45'"
+                        >2 · Fitur</span
+                    >
                     <span class="text-white/25">→</span>
-                    <span class="rounded-full px-3 py-1.5" :class="createStep === 3 ? 'bg-indigo-400/20 text-white' : 'bg-white/5 text-white/45'">3 · Tinjau &amp; Buat</span>
+                    <span
+                        class="rounded-full px-3 py-1.5"
+                        :class="createStep === 3 ? 'bg-indigo-400/20 text-white' : 'bg-white/5 text-white/45'"
+                        >3 · Tinjau &amp; Buat</span
+                    >
                 </div>
 
                 <template v-if="createStep === 1">
@@ -868,7 +923,11 @@ const LOG_KINDS = [
                             :key="kind"
                             type="button"
                             class="rounded-2xl border p-4 text-left transition"
-                            :class="createKind === kind ? 'border-indigo-400/40 bg-indigo-400/10' : 'border-white/10 bg-white/[0.03] hover:border-white/25'"
+                            :class="
+                                createKind === kind
+                                    ? 'border-indigo-400/40 bg-indigo-400/10'
+                                    : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                            "
                             @click="createKind = kind as CreateKind"
                         >
                             <span class="block text-sm font-medium text-white/85">{{ meta.label }}</span>
@@ -879,48 +938,107 @@ const LOG_KINDS = [
                     <div class="mt-5 grid gap-3 sm:grid-cols-2">
                         <label class="block">
                             <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">
-                                {{ createKind === 'alias' ? 'Domain alias baru' : createKind === 'subdomain' ? 'Nama subdomain penuh' : 'Nama domain' }}
+                                {{
+                                    createKind === 'alias'
+                                        ? 'Domain alias baru'
+                                        : createKind === 'subdomain'
+                                          ? 'Nama subdomain penuh'
+                                          : 'Nama domain'
+                                }}
                             </span>
-                            <input v-model="createDomain" type="text" spellcheck="false" placeholder="app.contoh.com" class="glass-input font-mono text-xs" />
+                            <input
+                                v-model="createDomain"
+                                type="text"
+                                spellcheck="false"
+                                placeholder="app.contoh.com"
+                                class="glass-input font-mono text-xs"
+                            />
                         </label>
 
                         <template v-if="createKind === 'top'">
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Username administrator</span>
-                                <input v-model="createUser" type="text" spellcheck="false" placeholder="appuser" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Username administrator</span
+                                >
+                                <input
+                                    v-model="createUser"
+                                    type="text"
+                                    spellcheck="false"
+                                    placeholder="appuser"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Password</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Password</span
+                                >
                                 <div class="flex gap-2">
-                                    <input v-model="createPassword" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
-                                    <button type="button" class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 transition hover:border-white/20 hover:text-white" @click="createPassword = generatePassword()">
+                                    <input
+                                        v-model="createPassword"
+                                        type="text"
+                                        spellcheck="false"
+                                        class="glass-input font-mono text-xs"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="createPassword = generatePassword()"
+                                    >
                                         Generate
                                     </button>
                                 </div>
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Deskripsi (opsional)</span>
-                                <input v-model="createDesc" type="text" spellcheck="false" class="glass-input text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Deskripsi (opsional)</span
+                                >
+                                <input
+                                    v-model="createDesc"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input text-xs"
+                                />
                             </label>
                         </template>
 
                         <template v-if="createKind === 'subserver' || createKind === 'subdomain'">
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Server induk</span>
-                                <SearchableSelect :model-value="createParent" :options="domainOptions" placeholder="Pilih server induk…" @update:model-value="createParent = $event" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Server induk</span
+                                >
+                                <SearchableSelect
+                                    :model-value="createParent"
+                                    :options="domainOptions"
+                                    placeholder="Pilih server induk…"
+                                    @update:model-value="createParent = $event"
+                                />
                             </label>
-                            <p v-if="createKind === 'subdomain'" class="text-xs leading-relaxed text-white/40 sm:self-end">
-                                Nama domain harus di bawah server induk, mis. <span class="font-mono">blog.contoh.com</span> untuk induk <span class="font-mono">contoh.com</span>.
+                            <p
+                                v-if="createKind === 'subdomain'"
+                                class="text-xs leading-relaxed text-white/40 sm:self-end"
+                            >
+                                Nama domain harus di bawah server induk, mis.
+                                <span class="font-mono">blog.contoh.com</span> untuk induk
+                                <span class="font-mono">contoh.com</span>.
                             </p>
                         </template>
 
                         <template v-if="createKind === 'alias'">
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Server target</span>
-                                <SearchableSelect :model-value="createTarget" :options="domainOptions" placeholder="Pilih server target…" @update:model-value="createTarget = $event" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Server target</span
+                                >
+                                <SearchableSelect
+                                    :model-value="createTarget"
+                                    :options="domainOptions"
+                                    placeholder="Pilih server target…"
+                                    @update:model-value="createTarget = $event"
+                                />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Jenis alias</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Jenis alias</span
+                                >
                                 <select v-model="createAliasMode" class="glass-input text-xs">
                                     <option value="alias">Alias biasa</option>
                                     <option value="mail">Alias dengan mail</option>
@@ -944,7 +1062,9 @@ const LOG_KINDS = [
 
                 <template v-else-if="createStep === 2">
                     <template v-if="createKind !== 'alias'">
-                        <p class="mb-3 text-xs text-white/40">Fitur yang diaktifkan untuk server baru (default plan Virtualmin):</p>
+                        <p class="mb-3 text-xs text-white/40">
+                            Fitur yang diaktifkan untuk server baru (default plan Virtualmin):
+                        </p>
                         <div class="flex flex-wrap gap-2">
                             <label
                                 v-for="feature in featureChoices"
@@ -957,23 +1077,41 @@ const LOG_KINDS = [
                                     :checked="createFeatures.includes(feature.code)"
                                     @change="toggleFeature(feature.code, ($event.target as HTMLInputElement).checked)"
                                 />
-                                {{ feature.description }} <span class="font-mono text-white/35">({{ feature.code }})</span>
+                                {{ feature.description }}
+                                <span class="font-mono text-white/35">({{ feature.code }})</span>
                             </label>
                         </div>
                         <label class="mt-4 block max-w-sm">
                             <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">
                                 IP privat (opsional, kosong = shared)
                             </span>
-                            <input v-model="createIp" type="text" spellcheck="false" placeholder="kosongkan untuk IP shared" class="glass-input font-mono text-xs" />
+                            <input
+                                v-model="createIp"
+                                type="text"
+                                spellcheck="false"
+                                placeholder="kosongkan untuk IP shared"
+                                class="glass-input font-mono text-xs"
+                            />
                         </label>
                     </template>
                     <p v-else class="text-xs leading-relaxed text-white/40">
-                        Alias server tidak memiliki fitur/home sendiri — ia hanya menambah nama domain untuk server target
+                        Alias server tidak memiliki fitur/home sendiri — ia hanya menambah nama domain untuk server
+                        target
                         <span class="font-mono text-white/70">{{ createTarget }}</span>.
                     </p>
                     <div class="mt-5 flex justify-between">
-                        <button type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="createStep = 1">← Kembali</button>
-                        <button type="button" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="createStep = 3">
+                        <button
+                            type="button"
+                            class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                            @click="createStep = 1"
+                        >
+                            ← Kembali
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                            @click="createStep = 3"
+                        >
                             Lanjut: Tinjau →
                         </button>
                     </div>
@@ -981,21 +1119,63 @@ const LOG_KINDS = [
 
                 <template v-else>
                     <dl class="space-y-2.5 text-sm">
-                        <div class="flex justify-between gap-4"><dt class="text-white/45">Jenis</dt><dd class="text-white/85">{{ KIND_INFO[createKind].label }}</dd></div>
-                        <div class="flex justify-between gap-4"><dt class="text-white/45">Domain</dt><dd class="font-mono text-white/85">{{ createDomain }}</dd></div>
-                        <div v-if="createKind === 'top'" class="flex justify-between gap-4"><dt class="text-white/45">Username</dt><dd class="font-mono text-white/85">{{ createUser }}</dd></div>
-                        <div v-if="createKind === 'subserver' || createKind === 'subdomain'" class="flex justify-between gap-4"><dt class="text-white/45">Induk</dt><dd class="font-mono text-white/85">{{ createParent }}</dd></div>
-                        <div v-if="createKind === 'alias'" class="flex justify-between gap-4"><dt class="text-white/45">Target</dt><dd class="font-mono text-white/85">{{ createTarget }} ({{ createAliasMode }})</dd></div>
-                        <div v-if="createKind !== 'alias'" class="flex justify-between gap-4"><dt class="text-white/45">Fitur</dt><dd class="max-w-md text-right font-mono text-xs text-white/70">{{ createFeatures.join(', ') || '—' }}</dd></div>
-                        <div v-if="createIp.trim()" class="flex justify-between gap-4"><dt class="text-white/45">IP privat</dt><dd class="font-mono text-white/85">{{ createIp.trim() }}</dd></div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Jenis</dt>
+                            <dd class="text-white/85">{{ KIND_INFO[createKind].label }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Domain</dt>
+                            <dd class="font-mono text-white/85">{{ createDomain }}</dd>
+                        </div>
+                        <div v-if="createKind === 'top'" class="flex justify-between gap-4">
+                            <dt class="text-white/45">Username</dt>
+                            <dd class="font-mono text-white/85">{{ createUser }}</dd>
+                        </div>
+                        <div
+                            v-if="createKind === 'subserver' || createKind === 'subdomain'"
+                            class="flex justify-between gap-4"
+                        >
+                            <dt class="text-white/45">Induk</dt>
+                            <dd class="font-mono text-white/85">{{ createParent }}</dd>
+                        </div>
+                        <div v-if="createKind === 'alias'" class="flex justify-between gap-4">
+                            <dt class="text-white/45">Target</dt>
+                            <dd class="font-mono text-white/85">{{ createTarget }} ({{ createAliasMode }})</dd>
+                        </div>
+                        <div v-if="createKind !== 'alias'" class="flex justify-between gap-4">
+                            <dt class="text-white/45">Fitur</dt>
+                            <dd class="max-w-md text-right font-mono text-xs text-white/70">
+                                {{ createFeatures.join(', ') || '—' }}
+                            </dd>
+                        </div>
+                        <div v-if="createIp.trim()" class="flex justify-between gap-4">
+                            <dt class="text-white/45">IP privat</dt>
+                            <dd class="font-mono text-white/85">{{ createIp.trim() }}</dd>
+                        </div>
                     </dl>
                     <p class="mt-4 text-xs leading-relaxed text-white/40">
                         Pembuatan berjalan di background lewat CLI Virtualmin dengan log langsung. DNS publik untuk
                         domain baru perlu diarahkan ke IP server ini di registrar/provider DNS kamu.
                     </p>
                     <div class="mt-5 flex justify-between">
-                        <button type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="createStep = 2">← Kembali</button>
-                        <button type="button" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="askConfirm('Buat virtual server?', `Domain ${createDomain.trim()} akan dibuat di Virtualmin sekarang.`, submitCreate)">
+                        <button
+                            type="button"
+                            class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                            @click="createStep = 2"
+                        >
+                            ← Kembali
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                            @click="
+                                askConfirm(
+                                    'Buat virtual server?',
+                                    `Domain ${createDomain.trim()} akan dibuat di Virtualmin sekarang.`,
+                                    submitCreate,
+                                )
+                            "
+                        >
                             Buat sekarang
                         </button>
                     </div>
@@ -1005,37 +1185,95 @@ const LOG_KINDS = [
 
         <template v-if="activeTab === 'manage'">
             <GlassCard v-if="!info" title="Kelola Virtual Server">
-                <p class="py-3 text-center text-xs text-white/35">Pilih virtual server di atas untuk mengelola detailnya, atau buat baru di tab Buat Baru.</p>
+                <p class="py-3 text-center text-xs text-white/35">
+                    Pilih virtual server di atas untuk mengelola detailnya, atau buat baru di tab Buat Baru.
+                </p>
             </GlassCard>
             <template v-else>
                 <GlassCard title="Informasi Virtual Server">
                     <dl class="grid grid-cols-1 gap-x-8 gap-y-2.5 sm:grid-cols-2">
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">Domain</dt><dd class="font-mono text-xs text-white/85">{{ info.domain }}</dd></div>
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">Tipe</dt><dd class="text-right text-xs text-white/75">{{ info.server_type }}</dd></div>
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">Username</dt><dd class="font-mono text-xs text-white/85">{{ info.username }}</dd></div>
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">IP address</dt><dd class="font-mono text-xs text-white/75">{{ info.ip_address }}</dd></div>
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">Home directory</dt><dd class="font-mono text-xs text-white/75">{{ info.home }}</dd></div>
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">HTML directory</dt><dd class="font-mono text-xs text-white/75">{{ info.html_dir }}</dd></div>
-                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"><dt class="text-xs text-white/45">Dibuat</dt><dd class="text-right text-xs text-white/70">{{ info.created_on }}</dd></div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">Domain</dt>
+                            <dd class="font-mono text-xs text-white/85">{{ info.domain }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">Tipe</dt>
+                            <dd class="text-right text-xs text-white/75">{{ info.server_type }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">Username</dt>
+                            <dd class="font-mono text-xs text-white/85">{{ info.username }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">IP address</dt>
+                            <dd class="font-mono text-xs text-white/75">{{ info.ip_address }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">Home directory</dt>
+                            <dd class="font-mono text-xs text-white/75">{{ info.home }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">HTML directory</dt>
+                            <dd class="font-mono text-xs text-white/75">{{ info.html_dir }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                            <dt class="text-xs text-white/45">Dibuat</dt>
+                            <dd class="text-right text-xs text-white/70">{{ info.created_on }}</dd>
+                        </div>
                         <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
                             <dt class="text-xs text-white/45">Status</dt>
-                            <dd class="text-xs" :class="info.disabled ? 'text-rose-300' : 'text-emerald-300'">{{ info.disabled ? 'Nonaktif' : 'Aktif' }}</dd>
+                            <dd class="text-xs" :class="info.disabled ? 'text-rose-300' : 'text-emerald-300'">
+                                {{ info.disabled ? 'Nonaktif' : 'Aktif' }}
+                            </dd>
                         </div>
                     </dl>
                     <div class="mt-4 flex flex-wrap gap-1.5">
-                        <span v-for="feature in info.features" :key="feature" class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-white/55">{{ feature }}</span>
+                        <span
+                            v-for="feature in info.features"
+                            :key="feature"
+                            class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-white/55"
+                            >{{ feature }}</span
+                        >
                     </div>
                     <div class="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4">
-                        <Link :href="`/files?path=${encodeURIComponent(info.html_dir)}`" class="rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20">
+                        <Link
+                            :href="`/files?path=${encodeURIComponent(info.html_dir)}`"
+                            class="rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+                        >
                             File Manager (public_html)
                         </Link>
-                        <Link :href="`/files?path=${encodeURIComponent(info.home)}`" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white">
+                        <Link
+                            :href="`/files?path=${encodeURIComponent(info.home)}`"
+                            class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        >
                             File Manager (home)
                         </Link>
-                        <button v-if="!info.disabled" type="button" class="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20" @click="askConfirm('Nonaktifkan virtual server?', `${info.domain} dan websitenya akan nonaktif sementara sampai diaktifkan lagi.`, () => submitServerAction('disable'))">
+                        <button
+                            v-if="!info.disabled"
+                            type="button"
+                            class="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20"
+                            @click="
+                                askConfirm(
+                                    'Nonaktifkan virtual server?',
+                                    `${info.domain} dan websitenya akan nonaktif sementara sampai diaktifkan lagi.`,
+                                    () => submitServerAction('disable'),
+                                )
+                            "
+                        >
                             Nonaktifkan…
                         </button>
-                        <button v-else type="button" class="rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-2.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/20" @click="askConfirm('Aktifkan virtual server?', `${info.domain} akan diaktifkan kembali beserta fiturnya.`, () => submitServerAction('enable'))">
+                        <button
+                            v-else
+                            type="button"
+                            class="rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-2.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/20"
+                            @click="
+                                askConfirm(
+                                    'Aktifkan virtual server?',
+                                    `${info.domain} akan diaktifkan kembali beserta fiturnya.`,
+                                    () => submitServerAction('enable'),
+                                )
+                            "
+                        >
                             Aktifkan…
                         </button>
                     </div>
@@ -1045,19 +1283,35 @@ const LOG_KINDS = [
                     <GlassCard title="Change Domain Name">
                         <div class="flex flex-wrap items-end gap-2">
                             <label class="block min-w-48 flex-1">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Nama domain baru</span>
-                                <input v-model="newDomainName" type="text" spellcheck="false" placeholder="baru.contoh.com" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Nama domain baru</span
+                                >
+                                <input
+                                    v-model="newDomainName"
+                                    type="text"
+                                    spellcheck="false"
+                                    placeholder="baru.contoh.com"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <button
                                 type="button"
                                 :disabled="!newDomainName.trim() || newDomainName.trim().toLowerCase() === selected"
                                 class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
-                                @click="askConfirm('Ganti nama domain?', `${selected} akan diganti menjadi ${newDomainName.trim().toLowerCase()}. Username dan home directory tetap.`, submitRename)"
+                                @click="
+                                    askConfirm(
+                                        'Ganti nama domain?',
+                                        `${selected} akan diganti menjadi ${newDomainName.trim().toLowerCase()}. Username dan home directory tetap.`,
+                                        submitRename,
+                                    )
+                                "
                             >
                                 Ganti nama…
                             </button>
                         </div>
-                        <p v-if="errors.new_domain || errors.domain" class="mt-2 text-xs text-rose-300">{{ errors.new_domain || errors.domain }}</p>
+                        <p v-if="errors.new_domain || errors.domain" class="mt-2 text-xs text-rose-300">
+                            {{ errors.new_domain || errors.domain }}
+                        </p>
                     </GlassCard>
 
                     <GlassCard title="Change IP Address">
@@ -1070,85 +1324,203 @@ const LOG_KINDS = [
                                 </select>
                             </label>
                             <label v-if="ipMode === 'private'" class="block min-w-40 flex-1">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Alamat IP</span>
-                                <input v-model="newIp" type="text" spellcheck="false" placeholder="103.245.39.240" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Alamat IP</span
+                                >
+                                <input
+                                    v-model="newIp"
+                                    type="text"
+                                    spellcheck="false"
+                                    placeholder="103.245.39.240"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <button
                                 type="button"
                                 :disabled="ipMode === 'private' && !newIp.trim()"
                                 class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
-                                @click="askConfirm('Ubah alamat IP?', ipMode === 'default' ? `${selected} kembali ke IP shared default server.` : `${selected} akan memakai IP privat ${newIp.trim()}.`, submitSetIp)"
+                                @click="
+                                    askConfirm(
+                                        'Ubah alamat IP?',
+                                        ipMode === 'default'
+                                            ? `${selected} kembali ke IP shared default server.`
+                                            : `${selected} akan memakai IP privat ${newIp.trim()}.`,
+                                        submitSetIp,
+                                    )
+                                "
                             >
                                 Terapkan IP…
                             </button>
                         </div>
-                        <p class="mt-2 text-xs text-white/35">Saat ini: <span class="font-mono text-white/60">{{ info.ip_address }}</span>. IP privat harus sudah terpasang di antarmuka server.</p>
+                        <p class="mt-2 text-xs text-white/35">
+                            Saat ini: <span class="font-mono text-white/60">{{ info.ip_address }}</span>. IP privat
+                            harus sudah terpasang di antarmuka server.
+                        </p>
                     </GlassCard>
 
                     <GlassCard title="Clone Virtual Server">
                         <div class="grid gap-3 sm:grid-cols-2">
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Domain baru</span>
-                                <input v-model="cloneNewDomain" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Domain baru</span
+                                >
+                                <input
+                                    v-model="cloneNewDomain"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Username baru</span>
-                                <input v-model="cloneNewUser" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Username baru</span
+                                >
+                                <input
+                                    v-model="cloneNewUser"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Password user baru</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Password user baru</span
+                                >
                                 <div class="flex gap-2">
-                                    <input v-model="clonePassword" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
-                                    <button type="button" class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs text-white/70 transition hover:border-white/20 hover:text-white" @click="clonePassword = generatePassword()">Generate</button>
+                                    <input
+                                        v-model="clonePassword"
+                                        type="text"
+                                        spellcheck="false"
+                                        class="glass-input font-mono text-xs"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="clonePassword = generatePassword()"
+                                    >
+                                        Generate
+                                    </button>
                                 </div>
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">IP privat (opsional)</span>
-                                <input v-model="cloneIp" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >IP privat (opsional)</span
+                                >
+                                <input
+                                    v-model="cloneIp"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                         </div>
                         <button
                             type="button"
                             :disabled="!cloneNewDomain.trim() || !cloneNewUser.trim()"
                             class="mt-4 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-60"
-                            @click="askConfirm('Clone virtual server?', `Seluruh website, DNS, mailbox, dan database ${selected} akan diduplikasi menjadi ${cloneNewDomain.trim().toLowerCase()}.`, submitClone)"
+                            @click="
+                                askConfirm(
+                                    'Clone virtual server?',
+                                    `Seluruh website, DNS, mailbox, dan database ${selected} akan diduplikasi menjadi ${cloneNewDomain.trim().toLowerCase()}.`,
+                                    submitClone,
+                                )
+                            "
                         >
                             Clone sekarang…
                         </button>
                     </GlassCard>
 
                     <GlassCard title="Setup SSL Certificate">
-                        <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Sertifikat Saat Ini</h3>
+                        <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                            Sertifikat Saat Ini
+                        </h3>
                         <dl v-if="sslInfo" class="space-y-2 text-xs">
-                            <div class="flex justify-between gap-4"><dt class="text-white/45">Common name</dt><dd class="font-mono text-white/85">{{ sslInfo.cn || '—' }}</dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-white/45">Issuer</dt><dd class="text-right text-white/70">{{ sslInfo.issuer_cn }}<span v-if="sslInfo.issuer_o"> ({{ sslInfo.issuer_o }})</span></dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-white/45">Kedaluarsa</dt><dd class="text-white/70">{{ sslInfo.not_after || '—' }}</dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-white/45">Tipe</dt><dd class="text-white/70">{{ [sslInfo.cert_type, sslInfo.key_type].filter(Boolean).join(' · ') || '—' }}</dd></div>
-                            <div v-if="sslInfo.alt_names.length" class="flex flex-wrap gap-1.5 pt-1">
-                                <span v-for="name in sslInfo.alt_names" :key="name" class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-white/60">{{ name }}</span>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-white/45">Common name</dt>
+                                <dd class="font-mono text-white/85">{{ sslInfo.cn || '—' }}</dd>
                             </div>
-                            <p class="break-all pt-1 font-mono text-[10px] text-white/30">cert: {{ sslInfo.cert_file }}<br />key: {{ sslInfo.key_file }}</p>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-white/45">Issuer</dt>
+                                <dd class="text-right text-white/70">
+                                    {{ sslInfo.issuer_cn
+                                    }}<span v-if="sslInfo.issuer_o"> ({{ sslInfo.issuer_o }})</span>
+                                </dd>
+                            </div>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-white/45">Kedaluarsa</dt>
+                                <dd class="text-white/70">{{ sslInfo.not_after || '—' }}</dd>
+                            </div>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-white/45">Tipe</dt>
+                                <dd class="text-white/70">
+                                    {{ [sslInfo.cert_type, sslInfo.key_type].filter(Boolean).join(' · ') || '—' }}
+                                </dd>
+                            </div>
+                            <div v-if="sslInfo.alt_names.length" class="flex flex-wrap gap-1.5 pt-1">
+                                <span
+                                    v-for="name in sslInfo.alt_names"
+                                    :key="name"
+                                    class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-white/60"
+                                    >{{ name }}</span
+                                >
+                            </div>
+                            <p class="break-all pt-1 font-mono text-[10px] text-white/30">
+                                cert: {{ sslInfo.cert_file }}<br />key: {{ sslInfo.key_file }}
+                            </p>
                         </dl>
                         <div v-else class="space-y-2 text-xs">
-                            <div class="flex justify-between gap-4"><dt class="text-white/45">Kedaluarsa sertifikat</dt><dd class="text-white/70">{{ info.ssl_expiry || '—' }}</dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-white/45">Hostname kandidat SSL</dt><dd class="max-w-md text-right font-mono text-white/70">{{ info.ssl_candidates || '—' }}</dd></div>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-white/45">Kedaluarsa sertifikat</dt>
+                                <dd class="text-white/70">{{ info.ssl_expiry || '—' }}</dd>
+                            </div>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-white/45">Hostname kandidat SSL</dt>
+                                <dd class="max-w-md text-right font-mono text-white/70">
+                                    {{ info.ssl_candidates || '—' }}
+                                </dd>
+                            </div>
                         </div>
 
-                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Install Certificate</h3>
+                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                            Install Certificate
+                        </h3>
                         <div class="space-y-3">
                             <div>
-                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Sumber sertifikat</label>
+                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Sumber sertifikat</label
+                                >
                                 <select v-model="certSource" class="glass-input w-56 text-xs">
                                     <option value="paste">Paste teks sertifikat</option>
                                     <option value="upload">File unggahan</option>
                                     <option value="path">File di server</option>
                                 </select>
-                                <textarea v-if="certSource === 'paste'" v-model="certText" rows="4" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" class="glass-editor mt-2 resize-y font-mono text-[11px]" />
-                                <input v-else-if="certSource === 'upload'" type="file" class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80" @change="onCertFileChange" />
-                                <input v-else v-model="certPath" type="text" spellcheck="false" placeholder="/home/user/ssl/cert.pem" class="glass-input mt-2 font-mono text-xs" />
+                                <textarea
+                                    v-if="certSource === 'paste'"
+                                    v-model="certText"
+                                    rows="4"
+                                    spellcheck="false"
+                                    placeholder="-----BEGIN CERTIFICATE-----"
+                                    class="glass-editor mt-2 resize-y font-mono text-[11px]"
+                                />
+                                <input
+                                    v-else-if="certSource === 'upload'"
+                                    type="file"
+                                    class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                                    @change="onCertFileChange"
+                                />
+                                <input
+                                    v-else
+                                    v-model="certPath"
+                                    type="text"
+                                    spellcheck="false"
+                                    placeholder="/home/user/ssl/cert.pem"
+                                    class="glass-input mt-2 font-mono text-xs"
+                                />
                             </div>
                             <div>
-                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Sumber kunci privat</label>
+                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Sumber kunci privat</label
+                                >
                                 <select v-model="keySource" class="glass-input w-56 text-xs">
                                     <option value="paste">Paste teks kunci</option>
                                     <option value="upload">File unggahan</option>
@@ -1159,31 +1531,77 @@ const LOG_KINDS = [
                                     Kunci privat yang digenerate bersama CSR virtual server ini dipakai lagi
                                     (install-cert --use-newkey). Pilih sumber sertifikat signed-nya di atas.
                                 </p>
-                                <textarea v-if="keySource === 'paste'" v-model="keyText" rows="4" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----" class="glass-editor mt-2 resize-y font-mono text-[11px]" />
-                                <input v-else-if="keySource === 'upload'" type="file" class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80" @change="onKeyFileChange" />
-                                <input v-else-if="keySource === 'path'" v-model="keyPath" type="text" spellcheck="false" placeholder="/home/user/ssl/key.pem" class="glass-input mt-2 font-mono text-xs" />
+                                <textarea
+                                    v-if="keySource === 'paste'"
+                                    v-model="keyText"
+                                    rows="4"
+                                    spellcheck="false"
+                                    placeholder="-----BEGIN PRIVATE KEY-----"
+                                    class="glass-editor mt-2 resize-y font-mono text-[11px]"
+                                />
+                                <input
+                                    v-else-if="keySource === 'upload'"
+                                    type="file"
+                                    class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                                    @change="onKeyFileChange"
+                                />
+                                <input
+                                    v-else-if="keySource === 'path'"
+                                    v-model="keyPath"
+                                    type="text"
+                                    spellcheck="false"
+                                    placeholder="/home/user/ssl/key.pem"
+                                    class="glass-input mt-2 font-mono text-xs"
+                                />
                             </div>
                             <div>
-                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Rantai CA (opsional)</label>
+                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Rantai CA (opsional)</label
+                                >
                                 <select v-model="chainSource" class="glass-input w-56 text-xs">
                                     <option value="paste">Paste teks rantai</option>
                                     <option value="upload">File unggahan</option>
                                     <option value="path">File di server</option>
                                 </select>
-                                <textarea v-if="chainSource === 'paste'" v-model="chainText" rows="3" spellcheck="false" class="glass-editor mt-2 resize-y font-mono text-[11px]" />
-                                <input v-else-if="chainSource === 'upload'" type="file" class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80" @change="onChainFileChange" />
-                                <input v-else v-model="chainPath" type="text" spellcheck="false" class="glass-input mt-2 font-mono text-xs" />
+                                <textarea
+                                    v-if="chainSource === 'paste'"
+                                    v-model="chainText"
+                                    rows="3"
+                                    spellcheck="false"
+                                    class="glass-editor mt-2 resize-y font-mono text-[11px]"
+                                />
+                                <input
+                                    v-else-if="chainSource === 'upload'"
+                                    type="file"
+                                    class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                                    @change="onChainFileChange"
+                                />
+                                <input
+                                    v-else
+                                    v-model="chainPath"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input mt-2 font-mono text-xs"
+                                />
                             </div>
                             <button
                                 type="button"
                                 class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
-                                @click="askConfirm('Pasang sertifikat SSL?', `Sertifikat+kunci ini menggantikan sertifikat ${selected} dan memuat ulang web server.`, submitCertSmart)"
+                                @click="
+                                    askConfirm(
+                                        'Pasang sertifikat SSL?',
+                                        `Sertifikat+kunci ini menggantikan sertifikat ${selected} dan memuat ulang web server.`,
+                                        submitCertSmart,
+                                    )
+                                "
                             >
                                 Install Certificate…
                             </button>
                         </div>
 
-                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Generate Sertifikat / CSR</h3>
+                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                            Generate Sertifikat / CSR
+                        </h3>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <label class="block">
                                 <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Jenis</span>
@@ -1193,32 +1611,67 @@ const LOG_KINDS = [
                                 </select>
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Common Name (CN)</span>
-                                <input v-model="genCn" type="text" :placeholder="selected" spellcheck="false" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Common Name (CN)</span
+                                >
+                                <input
+                                    v-model="genCn"
+                                    type="text"
+                                    :placeholder="selected"
+                                    spellcheck="false"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Organization (O)</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Organization (O)</span
+                                >
                                 <input v-model="genOrg" type="text" spellcheck="false" class="glass-input text-xs" />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Unit (OU)</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Unit (OU)</span
+                                >
                                 <input v-model="genUnit" type="text" spellcheck="false" class="glass-input text-xs" />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Country (C, 2 huruf)</span>
-                                <input v-model="genCountry" type="text" maxlength="2" placeholder="ID" spellcheck="false" class="glass-input font-mono text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Country (C, 2 huruf)</span
+                                >
+                                <input
+                                    v-model="genCountry"
+                                    type="text"
+                                    maxlength="2"
+                                    placeholder="ID"
+                                    spellcheck="false"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">State (ST)</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >State (ST)</span
+                                >
                                 <input v-model="genState" type="text" spellcheck="false" class="glass-input text-xs" />
                             </label>
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Locality (L)</span>
-                                <input v-model="genLocality" type="text" spellcheck="false" class="glass-input text-xs" />
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Locality (L)</span
+                                >
+                                <input
+                                    v-model="genLocality"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input text-xs"
+                                />
                             </label>
                             <label class="block">
                                 <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Email</span>
-                                <input v-model="genEmail" type="email" spellcheck="false" class="glass-input font-mono text-xs" />
+                                <input
+                                    v-model="genEmail"
+                                    type="email"
+                                    spellcheck="false"
+                                    class="glass-input font-mono text-xs"
+                                />
                             </label>
                         </div>
                         <div class="mt-3 flex flex-wrap items-center gap-4">
@@ -1231,25 +1684,56 @@ const LOG_KINDS = [
                             <button
                                 type="button"
                                 class="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20"
-                                @click="askConfirm(genMode === 'csr' ? 'Generate CSR?' : 'Generate sertifikat self-signed?', genMode === 'csr' ? `CSR dan kunci baru dibuat untuk ${selected}; file CSR ada di direktori home domain untuk dikirim ke CA.` : 'Sertifikat self-signed baru menggantikan yang lama. Browser akan menampilkan peringatan.', submitGenerateCert)"
+                                @click="
+                                    askConfirm(
+                                        genMode === 'csr' ? 'Generate CSR?' : 'Generate sertifikat self-signed?',
+                                        genMode === 'csr'
+                                            ? `CSR dan kunci baru dibuat untuk ${selected}; file CSR ada di direktori home domain untuk dikirim ke CA.`
+                                            : 'Sertifikat self-signed baru menggantikan yang lama. Browser akan menampilkan peringatan.',
+                                        submitGenerateCert,
+                                    )
+                                "
                             >
                                 Generate…
                             </button>
                         </div>
 
-                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Lets Encrypt</h3>
+                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                            Lets Encrypt
+                        </h3>
                         <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
                             <input v-model="leCheckFirst" type="checkbox" class="glass-check" />
                             Periksa konektivitas &amp; DNS dulu sebelum meminta (check-first)
                         </label>
                         <div class="mt-3 flex flex-wrap gap-2">
-                            <button type="button" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="askConfirm('Minta sertifikat Lets Encrypt?', `Sertifikat Lets Encrypt untuk ${selected} diminta dan dipasang di background. Domain harus sudah mengarah ke server ini.`, submitLetsEncrypt)">
+                            <button
+                                type="button"
+                                class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                                @click="
+                                    askConfirm(
+                                        'Minta sertifikat Lets Encrypt?',
+                                        `Sertifikat Lets Encrypt untuk ${selected} diminta dan dipasang di background. Domain harus sudah mengarah ke server ini.`,
+                                        submitLetsEncrypt,
+                                    )
+                                "
+                            >
                                 Request Lets Encrypt…
                             </button>
                             <button
                                 type="button"
                                 class="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20"
-                                @click="askConfirm('Hapus sertifikat SSL?', `Sertifikat dan kunci ${selected} dihapus permanen. Website SSL tidak akan tersedia sampai sertifikat baru dipasang.`, () => router.post('/virtualservers/remove-cert', { domain: selected }, { preserveScroll: true }))"
+                                @click="
+                                    askConfirm(
+                                        'Hapus sertifikat SSL?',
+                                        `Sertifikat dan kunci ${selected} dihapus permanen. Website SSL tidak akan tersedia sampai sertifikat baru dipasang.`,
+                                        () =>
+                                            router.post(
+                                                '/virtualservers/remove-cert',
+                                                { domain: selected },
+                                                { preserveScroll: true },
+                                            ),
+                                    )
+                                "
                             >
                                 Hapus sertifikat…
                             </button>
@@ -1264,8 +1748,15 @@ const LOG_KINDS = [
                     </p>
                     <div class="mt-3 flex flex-wrap items-end gap-2">
                         <label class="block min-w-52 flex-1">
-                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Ketik {{ selected }} untuk konfirmasi</span>
-                            <input v-model="deleteConfirmText" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Ketik {{ selected }} untuk konfirmasi</span
+                            >
+                            <input
+                                v-model="deleteConfirmText"
+                                type="text"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
                         </label>
                         <button
                             type="button"
@@ -1293,27 +1784,57 @@ const LOG_KINDS = [
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
-                            <tr v-for="(script, index) in scripts" :key="index" class="transition hover:bg-white/[0.03]">
+                            <tr
+                                v-for="(script, index) in scripts"
+                                :key="index"
+                                class="transition hover:bg-white/[0.03]"
+                            >
                                 <td class="px-2 py-2.5 text-white/80">{{ script.name || script.script_type }}</td>
                                 <td class="px-2 py-2.5 text-white/55">{{ script.version || '—' }}</td>
                                 <td class="px-2 py-2.5 text-white/60">{{ script.path || '—' }}</td>
-                                <td class="max-w-72 truncate px-2 py-2.5 text-white/35" :title="script.raw">{{ script.raw }}</td>
+                                <td class="max-w-72 truncate px-2 py-2.5 text-white/35" :title="script.raw">
+                                    {{ script.raw }}
+                                </td>
                             </tr>
                             <tr v-if="scripts.length === 0">
-                                <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada web app terpasang pada server ini.</td>
+                                <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                    Tidak ada web app terpasang pada server ini.
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
-                <form class="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2" @submit.prevent="askConfirm('Install web app?', `Aplikasi ${appType} akan diinstall ke ${selected} pada path ${appPath.trim() || '/'}.`, submitScript)">
+                <form
+                    class="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2"
+                    @submit.prevent="
+                        askConfirm(
+                            'Install web app?',
+                            `Aplikasi ${appType} akan diinstall ke ${selected} pada path ${appPath.trim() || '/'}.`,
+                            submitScript,
+                        )
+                    "
+                >
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Web app</span>
-                        <SearchableSelect :model-value="appType" :options="availableOptions" placeholder="Cari aplikasi…" @update:model-value="appType = $event" />
+                        <SearchableSelect
+                            :model-value="appType"
+                            :options="availableOptions"
+                            placeholder="Cari aplikasi…"
+                            @update:model-value="appType = $event"
+                        />
                     </label>
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Path instalasi</span>
-                        <input v-model="appPath" type="text" placeholder="/" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Path instalasi</span
+                        >
+                        <input
+                            v-model="appPath"
+                            type="text"
+                            placeholder="/"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Tipe database</span>
@@ -1323,15 +1844,30 @@ const LOG_KINDS = [
                         </select>
                     </label>
                     <label class="block">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Nama database (opsional)</span>
-                        <input v-model="appDbName" type="text" spellcheck="false" placeholder="kosongkan bila tidak perlu" class="glass-input font-mono text-xs" />
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Nama database (opsional)</span
+                        >
+                        <input
+                            v-model="appDbName"
+                            type="text"
+                            spellcheck="false"
+                            placeholder="kosongkan bila tidak perlu"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
-                    <label v-if="appDbName.trim()" class="flex cursor-pointer items-center gap-2 text-xs text-white/65 sm:col-span-2">
+                    <label
+                        v-if="appDbName.trim()"
+                        class="flex cursor-pointer items-center gap-2 text-xs text-white/65 sm:col-span-2"
+                    >
                         <input v-model="appNewDb" type="checkbox" class="glass-check" />
                         Buat database baru dengan nama itu bila belum ada
                     </label>
                     <div class="sm:col-span-2">
-                        <button type="submit" :disabled="!appType || !selected" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60">
+                        <button
+                            type="submit"
+                            :disabled="!appType || !selected"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        >
                             Install web app…
                         </button>
                     </div>
@@ -1342,22 +1878,49 @@ const LOG_KINDS = [
         <template v-if="activeTab === 'dns'">
             <GlassCard title="DNS Options">
                 <div class="flex flex-wrap gap-2">
-                    <span class="rounded-full px-3 py-1.5 text-[11px]" :class="dnsEnabled ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border border-white/10 bg-white/5 text-white/45'">
+                    <span
+                        class="rounded-full px-3 py-1.5 text-[11px]"
+                        :class="
+                            dnsEnabled
+                                ? 'border border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                                : 'border border-white/10 bg-white/5 text-white/45'
+                        "
+                    >
                         DNS {{ dnsEnabled ? 'aktif' : 'tidak aktif' }}
                     </span>
                     <button
                         type="button"
                         class="rounded-full border px-3 py-1.5 text-[11px] transition"
-                        :class="hasSpf ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border-white/10 bg-white/5 text-white/55 hover:border-white/25'"
-                        @click="askConfirm(hasSpf ? 'Matikan SPF?' : 'Aktifkan SPF?', `Record SPF untuk ${selected} akan ${hasSpf ? 'dihapus' : 'dibuat'} sesuai template DNS Virtualmin.`, () => submitDnsOption('spf', !hasSpf))"
+                        :class="
+                            hasSpf
+                                ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                                : 'border-white/10 bg-white/5 text-white/55 hover:border-white/25'
+                        "
+                        @click="
+                            askConfirm(
+                                hasSpf ? 'Matikan SPF?' : 'Aktifkan SPF?',
+                                `Record SPF untuk ${selected} akan ${hasSpf ? 'dihapus' : 'dibuat'} sesuai template DNS Virtualmin.`,
+                                () => submitDnsOption('spf', !hasSpf),
+                            )
+                        "
                     >
                         SPF {{ hasSpf ? 'aktif — klik matikan' : 'nonaktif — klik aktifkan' }}
                     </button>
                     <button
                         type="button"
                         class="rounded-full border px-3 py-1.5 text-[11px] transition"
-                        :class="hasDmarc ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border-white/10 bg-white/5 text-white/55 hover:border-white/25'"
-                        @click="askConfirm(hasDmarc ? 'Matikan DMARC?' : 'Aktifkan DMARC?', `Record DMARC (_dmarc) untuk ${selected} akan ${hasDmarc ? 'dihapus' : 'dibuat (kebijakan none sesuai template)'}.`, () => submitDnsOption('dmarc', !hasDmarc))"
+                        :class="
+                            hasDmarc
+                                ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                                : 'border-white/10 bg-white/5 text-white/55 hover:border-white/25'
+                        "
+                        @click="
+                            askConfirm(
+                                hasDmarc ? 'Matikan DMARC?' : 'Aktifkan DMARC?',
+                                `Record DMARC (_dmarc) untuk ${selected} akan ${hasDmarc ? 'dihapus' : 'dibuat (kebijakan none sesuai template)'}.`,
+                                () => submitDnsOption('dmarc', !hasDmarc),
+                            )
+                        "
                     >
                         DMARC {{ hasDmarc ? 'aktif — klik matikan' : 'nonaktif — klik aktifkan' }}
                     </button>
@@ -1379,10 +1942,18 @@ const LOG_KINDS = [
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
-                            <tr v-for="(record, index) in dnsRecords" :key="index" class="transition hover:bg-white/[0.03]">
-                                <td class="max-w-64 truncate px-2 py-2.5 text-white/75" :title="record.name">{{ record.name }}</td>
+                            <tr
+                                v-for="(record, index) in dnsRecords"
+                                :key="index"
+                                class="transition hover:bg-white/[0.03]"
+                            >
+                                <td class="max-w-64 truncate px-2 py-2.5 text-white/75" :title="record.name">
+                                    {{ record.name }}
+                                </td>
                                 <td class="px-2 py-2.5 text-cyan-200">{{ record.record_type }}</td>
-                                <td class="max-w-80 truncate px-2 py-2.5 text-white/60" :title="record.value">{{ record.value }}</td>
+                                <td class="max-w-80 truncate px-2 py-2.5 text-white/60" :title="record.value">
+                                    {{ record.value }}
+                                </td>
                                 <td class="px-2 py-2.5 text-right">
                                     <button
                                         v-if="record.record_type !== 'SOA'"
@@ -1396,16 +1967,33 @@ const LOG_KINDS = [
                                 </td>
                             </tr>
                             <tr v-if="dnsRecords.length === 0">
-                                <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada record DNS (fitur DNS mungkin nonaktif).</td>
+                                <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                    Tidak ada record DNS (fitur DNS mungkin nonaktif).
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
-                <form class="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-4" @submit.prevent="askConfirm('Tambah record DNS?', `${newRecordName.trim()} ${newRecordType} → ${newRecordValue.trim()} pada ${selected}.`, submitDnsAdd)">
+                <form
+                    class="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-4"
+                    @submit.prevent="
+                        askConfirm(
+                            'Tambah record DNS?',
+                            `${newRecordName.trim()} ${newRecordType} → ${newRecordValue.trim()} pada ${selected}.`,
+                            submitDnsAdd,
+                        )
+                    "
+                >
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Nama</span>
-                        <input v-model="newRecordName" type="text" placeholder="@ atau www" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <input
+                            v-model="newRecordName"
+                            type="text"
+                            placeholder="@ atau www"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Tipe</span>
@@ -1423,14 +2011,28 @@ const LOG_KINDS = [
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Nilai</span>
-                        <input v-model="newRecordValue" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <input
+                            v-model="newRecordValue"
+                            type="text"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">TTL (detik)</span>
-                        <input v-model="newRecordTtl" type="text" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <input
+                            v-model="newRecordTtl"
+                            type="text"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <div class="sm:col-span-4">
-                        <button type="submit" :disabled="!newRecordName.trim() || !newRecordValue.trim()" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60">
+                        <button
+                            type="submit"
+                            :disabled="!newRecordName.trim() || !newRecordValue.trim()"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        >
                             Tambah record…
                         </button>
                     </div>
@@ -1445,8 +2047,21 @@ const LOG_KINDS = [
                 </template>
                 <textarea v-model="nginxText" rows="18" spellcheck="false" class="glass-editor resize-y" />
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-xs text-white/35">Tersimpan melalui Server Modules: divalidasi `nginx -t` dengan rollback, lalu nginx dimuat ulang.</p>
-                    <button type="button" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="askConfirm('Simpan konfigurasi nginx?', `${nginxPath} akan ditulis, diuji nginx -t, dan nginx dimuat ulang.`, submitNginx)">
+                    <p class="text-xs text-white/35">
+                        Tersimpan melalui Server Modules: divalidasi `nginx -t` dengan rollback, lalu nginx dimuat
+                        ulang.
+                    </p>
+                    <button
+                        type="button"
+                        class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="
+                            askConfirm(
+                                'Simpan konfigurasi nginx?',
+                                `${nginxPath} akan ditulis, diuji nginx -t, dan nginx dimuat ulang.`,
+                                submitNginx,
+                            )
+                        "
+                    >
                         Simpan konfigurasi…
                     </button>
                 </div>
@@ -1458,43 +2073,123 @@ const LOG_KINDS = [
                         Sertifikat untuk <span class="font-mono text-white/75">{{ selected }}</span> kedaluwarsa:
                         <span class="text-white/75">{{ sslInfo?.not_after || info?.ssl_expiry || '—' }}</span>
                     </p>
-                    <p class="mt-1 font-mono text-[11px] text-white/35">Hostname kandidat: {{ info?.ssl_candidates || '—' }}</p>
+                    <p class="mt-1 font-mono text-[11px] text-white/35">
+                        Hostname kandidat: {{ info?.ssl_candidates || '—' }}
+                    </p>
                     <div class="mt-4 flex flex-wrap gap-2">
-                        <button type="button" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="askConfirm('Minta sertifikat Lets Encrypt?', `Sertifikat Lets Encrypt untuk ${selected} diminta dan dipasang di background.`, submitLetsEncrypt)">
+                        <button
+                            type="button"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                            @click="
+                                askConfirm(
+                                    'Minta sertifikat Lets Encrypt?',
+                                    `Sertifikat Lets Encrypt untuk ${selected} diminta dan dipasang di background.`,
+                                    submitLetsEncrypt,
+                                )
+                            "
+                        >
                             Request Lets Encrypt…
                         </button>
-                        <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="activeTab = 'manage'">
+                        <button
+                            type="button"
+                            class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                            @click="activeTab = 'manage'"
+                        >
                             Pasang sertifikat manual di Kelola →
                         </button>
                     </div>
                 </GlassCard>
 
                 <GlassCard title="Edit Proxy Website">
-                    <p class="text-xs leading-relaxed text-white/40">Proxy seluruh website (semua request diteruskan) atau proxy per-direktori di bawahnya.</p>
-                    <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="askConfirm('Terapkan proxy website?', wholeProxyUrl.trim() ? `Semua request ke ${selected} akan diproxy ke ${wholeProxyUrl.trim()}.` : 'Proxy dimatikan; website lokal kembali melayani.', submitWholeProxy)">
+                    <p class="text-xs leading-relaxed text-white/40">
+                        Proxy seluruh website (semua request diteruskan) atau proxy per-direktori di bawahnya.
+                    </p>
+                    <form
+                        class="mt-3 flex flex-wrap items-end gap-2"
+                        @submit.prevent="
+                            askConfirm(
+                                'Terapkan proxy website?',
+                                wholeProxyUrl.trim()
+                                    ? `Semua request ke ${selected} akan diproxy ke ${wholeProxyUrl.trim()}.`
+                                    : 'Proxy dimatikan; website lokal kembali melayani.',
+                                submitWholeProxy,
+                            )
+                        "
+                    >
                         <label class="block min-w-52 flex-1">
-                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">URL proxy keseluruhan (kosong = matikan)</span>
-                            <input v-model="wholeProxyUrl" type="text" placeholder="http://127.0.0.1:8080/" spellcheck="false" class="glass-input font-mono text-xs" />
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >URL proxy keseluruhan (kosong = matikan)</span
+                            >
+                            <input
+                                v-model="wholeProxyUrl"
+                                type="text"
+                                placeholder="http://127.0.0.1:8080/"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
                         </label>
-                        <button type="submit" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110">
+                        <button
+                            type="submit"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        >
                             Terapkan…
                         </button>
                     </form>
 
-                    <h3 class="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Proxy per-direktori</h3>
+                    <h3 class="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                        Proxy per-direktori
+                    </h3>
                     <div class="space-y-1.5 font-mono text-xs">
-                        <div v-for="proxy in proxies" :key="proxy.path" class="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">
-                            <span class="min-w-0 truncate text-white/70">{{ proxy.path }} → {{ proxy.url }} <span class="text-white/30">{{ proxy.raw }}</span></span>
-                            <button type="button" class="shrink-0 rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[10px] font-medium text-rose-300 transition hover:bg-rose-400/20" @click="dirProxyDeleteTarget = proxy">
+                        <div
+                            v-for="proxy in proxies"
+                            :key="proxy.path"
+                            class="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2"
+                        >
+                            <span class="min-w-0 truncate text-white/70"
+                                >{{ proxy.path }} → {{ proxy.url }}
+                                <span class="text-white/30">{{ proxy.raw }}</span></span
+                            >
+                            <button
+                                type="button"
+                                class="shrink-0 rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[10px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                                @click="dirProxyDeleteTarget = proxy"
+                            >
                                 Hapus
                             </button>
                         </div>
-                        <p v-if="proxies.length === 0" class="py-2 text-center text-white/30">Tidak ada proxy direktori.</p>
+                        <p v-if="proxies.length === 0" class="py-2 text-center text-white/30">
+                            Tidak ada proxy direktori.
+                        </p>
                     </div>
-                    <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="askConfirm('Tambah proxy direktori?', `${dirProxyPath.trim()} diproxy ke ${dirProxyUrl.trim()}.`, submitDirProxy)">
-                        <input v-model="dirProxyPath" type="text" placeholder="/api" spellcheck="false" class="glass-input w-36 font-mono text-xs" />
-                        <input v-model="dirProxyUrl" type="text" placeholder="http://127.0.0.1:3000/" spellcheck="false" class="glass-input min-w-48 flex-1 font-mono text-xs" />
-                        <button type="submit" :disabled="!dirProxyPath.trim() || !dirProxyUrl.trim()" class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-60">
+                    <form
+                        class="mt-3 flex flex-wrap items-end gap-2"
+                        @submit.prevent="
+                            askConfirm(
+                                'Tambah proxy direktori?',
+                                `${dirProxyPath.trim()} diproxy ke ${dirProxyUrl.trim()}.`,
+                                submitDirProxy,
+                            )
+                        "
+                    >
+                        <input
+                            v-model="dirProxyPath"
+                            type="text"
+                            placeholder="/api"
+                            spellcheck="false"
+                            class="glass-input w-36 font-mono text-xs"
+                        />
+                        <input
+                            v-model="dirProxyUrl"
+                            type="text"
+                            placeholder="http://127.0.0.1:3000/"
+                            spellcheck="false"
+                            class="glass-input min-w-48 flex-1 font-mono text-xs"
+                        />
+                        <button
+                            type="submit"
+                            :disabled="!dirProxyPath.trim() || !dirProxyUrl.trim()"
+                            class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20 disabled:opacity-60"
+                        >
                             Tambah proxy…
                         </button>
                     </form>
@@ -1504,37 +2199,75 @@ const LOG_KINDS = [
             <div class="grid items-start gap-4 xl:grid-cols-2">
                 <GlassCard title="PHP Options">
                     <div class="space-y-3">
-                        <div v-for="directive in watchedPhpIni" :key="directive" class="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5">
+                        <div
+                            v-for="directive in watchedPhpIni"
+                            :key="directive"
+                            class="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5"
+                        >
                             <label class="min-w-44 flex-1">
                                 <span class="block font-mono text-xs text-white/80">{{ directive }}</span>
-                                <input v-model="phpIniValues[directive]" type="text" spellcheck="false" class="glass-input mt-1.5 font-mono text-xs" />
+                                <input
+                                    v-model="phpIniValues[directive]"
+                                    type="text"
+                                    spellcheck="false"
+                                    class="glass-input mt-1.5 font-mono text-xs"
+                                />
                             </label>
-                            <button type="button" class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="askConfirm('Terapkan PHP option?', `${directive} = ${phpIniValues[directive] || '(dihapus)'} untuk ${selected}.`, () => submitPhpIni(directive))">
+                            <button
+                                type="button"
+                                class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                                @click="
+                                    askConfirm(
+                                        'Terapkan PHP option?',
+                                        `${directive} = ${phpIniValues[directive] || '(dihapus)'} untuk ${selected}.`,
+                                        () => submitPhpIni(directive),
+                                    )
+                                "
+                            >
                                 Terapkan
                             </button>
                         </div>
                     </div>
                     <p v-if="errors.directive" class="mt-2 text-xs text-rose-300">{{ errors.directive }}</p>
-                    <p class="mt-3 text-xs text-white/35">Nilai kosong menghapus direktif. Nilai saat ini dari `list-php-ini` Virtualmin.</p>
+                    <p class="mt-3 text-xs text-white/35">
+                        Nilai kosong menghapus direktif. Nilai saat ini dari `list-php-ini` Virtualmin.
+                    </p>
                 </GlassCard>
 
                 <GlassCard title="PHP-FPM Configuration">
                     <div class="space-y-4">
                         <div class="flex flex-wrap items-end gap-2">
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Versi PHP</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Versi PHP</span
+                                >
                                 <select v-model="phpVersionPick" class="glass-input w-32 font-mono text-xs">
-                                    <option v-for="version in phpVersions" :key="version" :value="version">{{ version }}</option>
+                                    <option v-for="version in phpVersions" :key="version" :value="version">
+                                        {{ version }}
+                                    </option>
                                 </select>
                             </label>
-                            <button type="button" :disabled="!phpVersionPick || phpVersionPick === info?.php_version" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60" @click="askConfirm('Ganti versi PHP?', `PHP ${selected} menjadi versi ${phpVersionPick}.`, submitPhpVersion)">
+                            <button
+                                type="button"
+                                :disabled="!phpVersionPick || phpVersionPick === info?.php_version"
+                                class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                                @click="
+                                    askConfirm(
+                                        'Ganti versi PHP?',
+                                        `PHP ${selected} menjadi versi ${phpVersionPick}.`,
+                                        submitPhpVersion,
+                                    )
+                                "
+                            >
                                 Terapkan versi…
                             </button>
                             <span class="pb-2 text-[11px] text-white/35">aktif: {{ info?.php_version || '—' }}</span>
                         </div>
                         <div class="flex flex-wrap items-end gap-2">
                             <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Mode eksekusi</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Mode eksekusi</span
+                                >
                                 <select v-model="phpModePick" class="glass-input w-36 font-mono text-xs">
                                     <option value="fpm">FPM</option>
                                     <option value="fcgid">Fcgid</option>
@@ -1544,24 +2277,68 @@ const LOG_KINDS = [
                                 </select>
                             </label>
                             <label v-if="phpModePick === 'fpm'" class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Mode FPM pool</span>
+                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                    >Mode FPM pool</span
+                                >
                                 <select v-model="fpmModePick" class="glass-input w-32 font-mono text-xs">
                                     <option>dynamic</option>
                                     <option>static</option>
                                     <option>ondemand</option>
                                 </select>
                             </label>
-                            <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="askConfirm('Ganti mode PHP?', `Mode eksekusi PHP ${selected} menjadi ${phpModePick}${phpModePick === 'fpm' ? ` (${fpmModePick})` : ''}.`, submitPhpMode)">
+                            <button
+                                type="button"
+                                class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                                @click="
+                                    askConfirm(
+                                        'Ganti mode PHP?',
+                                        `Mode eksekusi PHP ${selected} menjadi ${phpModePick}${phpModePick === 'fpm' ? ` (${fpmModePick})` : ''}.`,
+                                        submitPhpMode,
+                                    )
+                                "
+                            >
                                 Terapkan mode…
                             </button>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
                             <span class="text-xs text-white/50">PHP error logging:</span>
-                            <span class="font-mono text-[11px] text-white/45">{{ info?.php_error_log || 'nonaktif' }}</span>
-                            <button type="button" class="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-400/20" @click="askConfirm('Aktifkan PHP error logging?', 'Log error PHP disimpan ke logs/php.log pada virtual server ini.', () => router.post('/virtualservers/php-log', { domain: selected, enabled: true }, { preserveScroll: true }))">
+                            <span class="font-mono text-[11px] text-white/45">{{
+                                info?.php_error_log || 'nonaktif'
+                            }}</span>
+                            <button
+                                type="button"
+                                class="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-400/20"
+                                @click="
+                                    askConfirm(
+                                        'Aktifkan PHP error logging?',
+                                        'Log error PHP disimpan ke logs/php.log pada virtual server ini.',
+                                        () =>
+                                            router.post(
+                                                '/virtualservers/php-log',
+                                                { domain: selected, enabled: true },
+                                                { preserveScroll: true },
+                                            ),
+                                    )
+                                "
+                            >
                                 Aktifkan
                             </button>
-                            <button type="button" class="rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20" @click="askConfirm('Matikan PHP error logging?', 'Pengaturan log error PHP untuk virtual server ini dihapus.', () => router.post('/virtualservers/php-log', { domain: selected, enabled: false }, { preserveScroll: true }))">
+                            <button
+                                type="button"
+                                class="rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                                @click="
+                                    askConfirm(
+                                        'Matikan PHP error logging?',
+                                        'Pengaturan log error PHP untuk virtual server ini dihapus.',
+                                        () =>
+                                            router.post(
+                                                '/virtualservers/php-log',
+                                                { domain: selected, enabled: false },
+                                                { preserveScroll: true },
+                                            ),
+                                    )
+                                "
+                            >
                                 Matikan
                             </button>
                         </div>
@@ -1571,28 +2348,67 @@ const LOG_KINDS = [
 
             <GlassCard title="Website Redirects">
                 <div class="space-y-1.5 font-mono text-xs">
-                    <div v-for="redirect in redirects" :key="redirect.path" class="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">
-                        <span class="min-w-0 truncate text-white/70">{{ redirect.path }} → {{ redirect.dest || redirect.raw }}</span>
-                        <button type="button" class="shrink-0 rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[10px] font-medium text-rose-300 transition hover:bg-rose-400/20" @click="redirectDeleteTarget = redirect">
+                    <div
+                        v-for="redirect in redirects"
+                        :key="redirect.path"
+                        class="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2"
+                    >
+                        <span class="min-w-0 truncate text-white/70"
+                            >{{ redirect.path }} → {{ redirect.dest || redirect.raw }}</span
+                        >
+                        <button
+                            type="button"
+                            class="shrink-0 rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[10px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                            @click="redirectDeleteTarget = redirect"
+                        >
                             Hapus
                         </button>
                     </div>
-                    <p v-if="redirects.length === 0" class="py-3 text-center text-white/30">Tidak ada redirect terkonfigurasi.</p>
+                    <p v-if="redirects.length === 0" class="py-3 text-center text-white/30">
+                        Tidak ada redirect terkonfigurasi.
+                    </p>
                 </div>
-                <form class="mt-4 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4" @submit.prevent="askConfirm('Tambah redirect?', `${newRedirectPath.trim()} → ${newRedirectDest.trim()} pada ${selected}.`, submitRedirect)">
+                <form
+                    class="mt-4 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4"
+                    @submit.prevent="
+                        askConfirm(
+                            'Tambah redirect?',
+                            `${newRedirectPath.trim()} → ${newRedirectDest.trim()} pada ${selected}.`,
+                            submitRedirect,
+                        )
+                    "
+                >
                     <label class="block">
                         <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Path sumber</span>
-                        <input v-model="newRedirectPath" type="text" placeholder="/old-page" spellcheck="false" class="glass-input w-40 font-mono text-xs" />
+                        <input
+                            v-model="newRedirectPath"
+                            type="text"
+                            placeholder="/old-page"
+                            spellcheck="false"
+                            class="glass-input w-40 font-mono text-xs"
+                        />
                     </label>
                     <label class="block min-w-48 flex-1">
-                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Tujuan (URL atau path)</span>
-                        <input v-model="newRedirectDest" type="text" placeholder="https://contoh.com/baru" spellcheck="false" class="glass-input font-mono text-xs" />
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                            >Tujuan (URL atau path)</span
+                        >
+                        <input
+                            v-model="newRedirectDest"
+                            type="text"
+                            placeholder="https://contoh.com/baru"
+                            spellcheck="false"
+                            class="glass-input font-mono text-xs"
+                        />
                     </label>
                     <label class="flex cursor-pointer items-center gap-2 pb-2.5 text-xs text-white/60">
                         <input v-model="newRedirectExact" type="checkbox" class="glass-check" />
                         Tepat (exact)
                     </label>
-                    <button type="submit" :disabled="!newRedirectPath.trim() || !newRedirectDest.trim()" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60">
+                    <button
+                        type="submit"
+                        :disabled="!newRedirectPath.trim() || !newRedirectDest.trim()"
+                        class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                    >
                         Tambah redirect…
                     </button>
                 </form>
@@ -1607,7 +2423,10 @@ const LOG_KINDS = [
                         Laporan statistik pengunjung per virtual server dari modul AWStats panel.
                     </p>
                     <div class="mt-3 flex flex-wrap gap-2">
-                        <Link href="/awstats" class="rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20">
+                        <Link
+                            href="/awstats"
+                            class="rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+                        >
                             Buka AWStats
                         </Link>
                         <a
@@ -1626,20 +2445,40 @@ const LOG_KINDS = [
                         <button
                             type="button"
                             class="rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
-                            @click="askConfirm('Hitung ulang disk usage?', `Pemindaian direktori home ${info?.username ?? ''} berjalan di background dan dapat memakan waktu beberapa menit untuk situs besar.`, submitDiskCalc)"
+                            @click="
+                                askConfirm(
+                                    'Hitung ulang disk usage?',
+                                    `Pemindaian direktori home ${info?.username ?? ''} berjalan di background dan dapat memakan waktu beberapa menit untuk situs besar.`,
+                                    submitDiskCalc,
+                                )
+                            "
                         >
                             Hitung ulang…
                         </button>
                     </template>
                     <dl class="space-y-2.5 text-sm">
-                        <div class="flex justify-between gap-4"><dt class="text-white/45">Home directory</dt><dd class="font-mono text-white/85">{{ formatBytes(diskUsage?.home_bytes) }}</dd></div>
-                        <div class="flex justify-between gap-4"><dt class="text-white/45">public_html</dt><dd class="font-mono text-white/85">{{ formatBytes(diskUsage?.public_html_bytes) }}</dd></div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Home directory</dt>
+                            <dd class="font-mono text-white/85">{{ formatBytes(diskUsage?.home_bytes) }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">public_html</dt>
+                            <dd class="font-mono text-white/85">{{ formatBytes(diskUsage?.public_html_bytes) }}</dd>
+                        </div>
                         <div class="flex justify-between gap-4">
                             <dt class="text-white/45">Terakhir dihitung</dt>
-                            <dd class="text-white/60">{{ diskUsage?.updated ? new Date(diskUsage.updated * 1000).toLocaleString('id-ID') : 'belum pernah' }}</dd>
+                            <dd class="text-white/60">
+                                {{
+                                    diskUsage?.updated
+                                        ? new Date(diskUsage.updated * 1000).toLocaleString('id-ID')
+                                        : 'belum pernah'
+                                }}
+                            </dd>
                         </div>
                     </dl>
-                    <p class="mt-3 text-xs text-white/35">Hasil disimpan sebagai cache; halaman ini tidak memindai disk secara langsung demi kecepatan.</p>
+                    <p class="mt-3 text-xs text-white/35">
+                        Hasil disimpan sebagai cache; halaman ini tidak memindai disk secara langsung demi kecepatan.
+                    </p>
                 </GlassCard>
             </div>
 
@@ -1650,67 +2489,157 @@ const LOG_KINDS = [
                         :key="kind.id"
                         type="button"
                         class="rounded-lg border px-3 py-2 text-xs transition"
-                        :class="logKind === kind.id ? 'border-indigo-400/40 bg-indigo-400/15 text-white' : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'"
+                        :class="
+                            logKind === kind.id
+                                ? 'border-indigo-400/40 bg-indigo-400/15 text-white'
+                                : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'
+                        "
                         @click="loadLog(kind.id)"
                     >
                         {{ kind.label }}
                     </button>
                 </div>
                 <p v-if="logLoading" class="mt-3 text-xs text-white/40">Memuat log…</p>
-                <pre v-else class="glass-editor mt-3 max-h-[28rem] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed">{{ logText || 'Pilih jenis log di atas untuk melihat isinya (maks 300 baris terakhir).' }}</pre>
+                <pre
+                    v-else
+                    class="glass-editor mt-3 max-h-[28rem] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed"
+                    >{{ logText || 'Pilih jenis log di atas untuk melihat isinya (maks 300 baris terakhir).' }}</pre>
                 <p class="mt-2 font-mono text-[11px] text-white/35">
-                    {{ logKind === 'access' ? info?.access_log : logKind === 'error' ? info?.error_log : logKind === 'php' ? info?.php_error_log : 'Jurnal aksi panel (server-panel) untuk domain ini' }}
+                    {{
+                        logKind === 'access'
+                            ? info?.access_log
+                            : logKind === 'error'
+                              ? info?.error_log
+                              : logKind === 'php'
+                                ? info?.php_error_log
+                                : 'Jurnal aksi panel (server-panel) untuk domain ini'
+                    }}
                 </p>
             </GlassCard>
         </template>
 
         <GlassCard v-if="showLog" :title="`Log: ${logTitle}`">
             <template #actions>
-                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">Tutup</button>
+                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">
+                    Tutup
+                </button>
             </template>
-            <pre ref="logPre" class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed">{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
+            <pre
+                ref="logPre"
+                class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed"
+                >{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
         </GlassCard>
 
-        <div v-if="dnsDeleteTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="dnsDeleteTarget = null">
+        <div
+            v-if="dnsDeleteTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="dnsDeleteTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus record DNS?</h2>
-                <p class="mt-2 break-all font-mono text-xs text-white/70">{{ dnsDeleteTarget.name }} {{ dnsDeleteTarget.record_type }} {{ dnsDeleteTarget.value }}</p>
+                <p class="mt-2 break-all font-mono text-xs text-white/70">
+                    {{ dnsDeleteTarget.name }} {{ dnsDeleteTarget.record_type }} {{ dnsDeleteTarget.value }}
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="dnsDeleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDnsRemove">Hapus record</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="dnsDeleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDnsRemove"
+                    >
+                        Hapus record
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="dirProxyDeleteTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="dirProxyDeleteTarget = null">
+        <div
+            v-if="dirProxyDeleteTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="dirProxyDeleteTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus proxy direktori?</h2>
-                <p class="mt-2 break-all font-mono text-xs text-white/70">{{ dirProxyDeleteTarget.path }} → {{ dirProxyDeleteTarget.url }}</p>
+                <p class="mt-2 break-all font-mono text-xs text-white/70">
+                    {{ dirProxyDeleteTarget.path }} → {{ dirProxyDeleteTarget.url }}
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="dirProxyDeleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDirProxyDelete">Hapus proxy</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="dirProxyDeleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDirProxyDelete"
+                    >
+                        Hapus proxy
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="redirectDeleteTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="redirectDeleteTarget = null">
+        <div
+            v-if="redirectDeleteTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="redirectDeleteTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus redirect?</h2>
-                <p class="mt-2 break-all font-mono text-xs text-white/70">{{ redirectDeleteTarget.path }} → {{ redirectDeleteTarget.dest }}</p>
+                <p class="mt-2 break-all font-mono text-xs text-white/70">
+                    {{ redirectDeleteTarget.path }} → {{ redirectDeleteTarget.dest }}
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="redirectDeleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitRedirectDelete">Hapus redirect</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="redirectDeleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitRedirectDelete"
+                    >
+                        Hapus redirect
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmState" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmState = null">
+        <div
+            v-if="confirmState"
+            class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmState = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">{{ confirmState.title }}</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/55">{{ confirmState.message }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmState = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="confirmRun">Ya, lanjutkan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmState = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="confirmRun"
+                    >
+                        Ya, lanjutkan
+                    </button>
                 </div>
             </section>
         </div>

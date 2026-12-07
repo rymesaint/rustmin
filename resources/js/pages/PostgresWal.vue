@@ -35,7 +35,6 @@ interface Props {
 
 const props = defineProps<Props>();
 
-
 const clusterOptions = computed(() =>
     props.clusters.map((cluster) => ({
         value: cluster.version,
@@ -62,7 +61,6 @@ function formatBytes(bytes: number): string {
     <Head title="WAL / Binary Log" />
 
     <AppLayout :user="user" :hostname="hostname" title="WAL / Binary Log" subtitle="PostgreSQL">
-
         <div class="flex flex-wrap items-center gap-3">
             <span class="text-xs uppercase tracking-wider text-white/40">Cluster PostgreSQL</span>
             <SearchableSelect
@@ -80,7 +78,10 @@ function formatBytes(bytes: number): string {
                 </div>
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">archive_mode</dt>
-                    <dd class="mt-2 font-mono text-sm font-semibold" :class="wal.archive_mode === 'on' ? 'text-emerald-300' : 'text-amber-300'">
+                    <dd
+                        class="mt-2 font-mono text-sm font-semibold"
+                        :class="wal.archive_mode === 'on' ? 'text-emerald-300' : 'text-amber-300'"
+                    >
                         {{ wal.archive_mode || '—' }}
                     </dd>
                 </div>
@@ -94,14 +95,18 @@ function formatBytes(bytes: number): string {
                 </div>
             </dl>
             <p class="mt-4 text-xs leading-relaxed text-white/40">
-                Di PostgreSQL, padanan binary logging MariaDB adalah Write-Ahead Log (WAL) dengan
-                `wal_level` replica/hot_standby/logical. Nilai saat ini dibaca langsung dari server.
+                Di PostgreSQL, padanan binary logging MariaDB adalah Write-Ahead Log (WAL) dengan `wal_level`
+                replica/hot_standby/logical. Nilai saat ini dibaca langsung dari server.
             </p>
         </GlassCard>
 
         <GlassCard title="Segmen WAL">
             <ul v-if="wal.files.length > 0" class="divide-y divide-white/5 font-mono text-xs">
-                <li v-for="file in wal.files" :key="file.name" class="flex justify-between px-2 py-2.5 transition hover:bg-white/[0.03]">
+                <li
+                    v-for="file in wal.files"
+                    :key="file.name"
+                    class="flex justify-between px-2 py-2.5 transition hover:bg-white/[0.03]"
+                >
                     <span class="text-white/70">{{ file.name }}</span>
                     <span class="text-white/40">{{ formatBytes(file.size) }}</span>
                 </li>

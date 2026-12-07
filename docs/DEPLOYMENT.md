@@ -1,19 +1,19 @@
-# Deployment: server.rumahmode.co.id
+# Deployment: panel.example.com
 
-Panel berjalan di `server.rumahmode.co.id`, **tanpa mengubah** Webmin/Virtualmin yang sudah ada di port 8443 lewat Cloudflare.
+Panel berjalan di `panel.example.com`, **tanpa mengubah** Webmin/Virtualmin yang sudah ada di port 8443 lewat Cloudflare.
 
 ## Topologi
 
 ```
 Cloudflare
  ├─ <hostname webmin> :8443 ──► Webmin/Virtualmin :8443   (tetap, jangan diubah)
- └─ server.rumahmode.co.id  ──► Cloudflare Tunnel
+ └─ panel.example.com  ──► Cloudflare Tunnel
                                    └─► 127.0.0.1:8444  Panel (Laravel Rust)
                                            └─ Virtualmin CLI → 127.0.0.1:8443
 ```
 
 - Panel **hanya listen di localhost:8444** (`SERVER_HOST`/`SERVER_PORT`).
-- Cloudflare Tunnel menghubungkan `server.rumahmode.co.id` ke `http://127.0.0.1:8444`, jadi tidak ada port baru yang terbuka ke internet.
+- Cloudflare Tunnel menghubungkan `panel.example.com` ke `http://127.0.0.1:8444`, jadi tidak ada port baru yang terbuka ke internet.
 - Webmin/Virtualmin tetap di 8443 dengan hostname-nya sendiri. Jangan rebind, jangan matikan.
 
 ## 1. Build
@@ -79,19 +79,19 @@ Health check: `curl http://127.0.0.1:8444/up`.
 ## 7. Cloudflare Tunnel
 
 ```sh
-cloudflared tunnel create rumah-mode-server
-cloudflared tunnel route dns rumah-mode-server server.rumahmode.co.id
+cloudflared tunnel create rustmin-panel
+cloudflared tunnel route dns rustmin-panel panel.example.com
 sudo mkdir -p /etc/cloudflared
 sudo cp deploy/cloudflared/config.yml /etc/cloudflared/config.yml
 # isi <TUNNEL-UUID>
 sudo cloudflared service install
 ```
 
-DNS `server.rumahmode.co.id` akan berupa CNAME ke `<TUNNEL-UUID>.cfargotunnel.com` (dibuat otomatis oleh perintah di atas).
+DNS `panel.example.com` akan berupa CNAME ke `<TUNNEL-UUID>.cfargotunnel.com` (dibuat otomatis oleh perintah di atas).
 
 ## 8. Keamanan
 
-- Pasang **Cloudflare Access** untuk `server.rumahmode.co.id` (dan untuk hostname Webmin), jangan hanya mengandalkan Cloudflare proxy.
+- Pasang **Cloudflare Access** untuk `panel.example.com` (dan untuk hostname Webmin), jangan hanya mengandalkan Cloudflare proxy.
 - Aktifkan 2FA untuk akun panel.
 - Jangan buka port 8444 ke internet.
 - Webmin 8443 tetap di belakang Cloudflare seperti sekarang.
@@ -99,5 +99,5 @@ DNS `server.rumahmode.co.id` akan berupa CNAME ke `<TUNNEL-UUID>.cfargotunnel.co
 ## Rollback
 
 1. Matikan service panel: `sudo systemctl disable --now server-panel server-panel-queue`.
-2. Hapus route DNS/tunnel untuk `server.rumahmode.co.id` jika perlu.
+2. Hapus route DNS/tunnel untuk `panel.example.com` jika perlu.
 3. Webmin/Virtualmin tidak pernah disentuh, jadi selalu bisa dipakai sebagai jalan kembali.

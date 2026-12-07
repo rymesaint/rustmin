@@ -139,13 +139,19 @@ const INFO: { label: string; value: string }[] = [
     <Head title="Hardware Information" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Hardware Information" subtitle="Sistem">
-        <div class="glass-scroll flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1.5 backdrop-blur-2xl">
+        <div
+            class="glass-scroll flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1.5 backdrop-blur-2xl"
+        >
             <button
                 v-for="tab in TABS"
                 :key="tab.id"
                 type="button"
                 class="shrink-0 rounded-xl px-3.5 py-2 text-xs font-medium transition"
-                :class="activeTab === tab.id ? 'bg-gradient-to-r from-white/15 to-white/[0.05] text-white shadow-lg shadow-black/20' : 'text-white/50 hover:bg-white/5 hover:text-white/80'"
+                :class="
+                    activeTab === tab.id
+                        ? 'bg-gradient-to-r from-white/15 to-white/[0.05] text-white shadow-lg shadow-black/20'
+                        : 'text-white/50 hover:bg-white/5 hover:text-white/80'
+                "
                 @click="activeTab = tab.id"
             >
                 {{ tab.label }}
@@ -160,7 +166,9 @@ const INFO: { label: string; value: string }[] = [
                         <dd class="mt-0.5 text-sm text-white/80">{{ item.value }}</dd>
                     </div>
                 </dl>
-                <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Pemakaian disk</h3>
+                <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                    Pemakaian disk
+                </h3>
                 <ul class="divide-y divide-white/5 font-mono text-xs">
                     <li v-for="disk in disks" :key="disk.mount" class="flex flex-wrap items-baseline gap-x-3 py-1.5">
                         <span class="text-white/70">{{ disk.mount }}</span>
@@ -171,7 +179,9 @@ const INFO: { label: string; value: string }[] = [
             </GlassCard>
 
             <GlassCard v-for="section in sections" :key="section.name" :title="`DMI: ${section.name}`">
-                <pre class="glass-editor max-h-80 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed">{{ section.content.trim() || '(data DMI tidak tersedia di lingkungan ini)' }}</pre>
+                <pre class="glass-editor max-h-80 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed">{{
+                    section.content.trim() || '(data DMI tidak tersedia di lingkungan ini)'
+                }}</pre>
             </GlassCard>
         </template>
 
@@ -198,7 +208,9 @@ const INFO: { label: string; value: string }[] = [
                                 <td class="px-2 py-2.5 text-fuchsia-300/80">{{ device.driver || '—' }}</td>
                             </tr>
                             <tr v-if="pci.length === 0">
-                                <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada data PCI (lspci).</td>
+                                <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                    Tidak ada data PCI (lspci).
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -229,7 +241,9 @@ const INFO: { label: string; value: string }[] = [
                                 <td class="px-2 py-2.5 text-white/75">{{ device.name }}</td>
                             </tr>
                             <tr v-if="usb.length === 0">
-                                <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada perangkat USB terdeteksi.</td>
+                                <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                    Tidak ada perangkat USB terdeteksi.
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -252,12 +266,25 @@ const INFO: { label: string; value: string }[] = [
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5 font-mono">
-                            <tr v-for="row in flatStorage" :key="row.device.path" class="transition hover:bg-white/[0.03]">
-                                <td class="px-2 py-2.5 text-white/80" :style="{ paddingLeft: `${8 + row.depth * 18}px` }">{{ row.device.name }}</td>
+                            <tr
+                                v-for="row in flatStorage"
+                                :key="row.device.path"
+                                class="transition hover:bg-white/[0.03]"
+                            >
+                                <td
+                                    class="px-2 py-2.5 text-white/80"
+                                    :style="{ paddingLeft: `${8 + row.depth * 18}px` }"
+                                >
+                                    {{ row.device.name }}
+                                </td>
                                 <td class="px-2 py-2.5 text-white/50">{{ row.device.device_type }}</td>
                                 <td class="px-2 py-2.5 text-white/60">{{ row.device.size }}</td>
-                                <td class="max-w-64 truncate px-2 py-2.5 text-white/45" :title="`${row.device.model} ${row.device.serial}`">
-                                    {{ row.device.model || row.device.tran || '—' }}<span v-if="row.device.serial"> · {{ row.device.serial }}</span>
+                                <td
+                                    class="max-w-64 truncate px-2 py-2.5 text-white/45"
+                                    :title="`${row.device.model} ${row.device.serial}`"
+                                >
+                                    {{ row.device.model || row.device.tran || '—'
+                                    }}<span v-if="row.device.serial"> · {{ row.device.serial }}</span>
                                 </td>
                                 <td class="px-2 py-2.5 text-white/55">{{ row.device.fstype || '—' }}</td>
                                 <td class="px-2 py-2.5 text-emerald-300/80">{{ row.device.mountpoint || '—' }}</td>
@@ -286,12 +313,19 @@ const INFO: { label: string; value: string }[] = [
                         <tbody class="divide-y divide-white/5 font-mono">
                             <tr v-for="iface in interfaces" :key="iface.name" class="transition hover:bg-white/[0.03]">
                                 <td class="px-2 py-2.5 text-white/80">{{ iface.name }}</td>
-                                <td class="px-2 py-2.5" :class="iface.state.toUpperCase() === 'UP' ? 'text-emerald-300' : 'text-white/40'">{{ iface.state }}</td>
+                                <td
+                                    class="px-2 py-2.5"
+                                    :class="iface.state.toUpperCase() === 'UP' ? 'text-emerald-300' : 'text-white/40'"
+                                >
+                                    {{ iface.state }}
+                                </td>
                                 <td class="px-2 py-2.5 text-white/60">{{ iface.addresses.join(' · ') || '—' }}</td>
                                 <td class="px-2 py-2.5 text-white/45">{{ iface.mac || '—' }}</td>
                             </tr>
                             <tr v-if="interfaces.length === 0">
-                                <td colspan="4" class="px-2 py-6 text-center text-white/30">Tidak ada antarmuka terdeteksi.</td>
+                                <td colspan="4" class="px-2 py-6 text-center text-white/30">
+                                    Tidak ada antarmuka terdeteksi.
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -302,7 +336,11 @@ const INFO: { label: string; value: string }[] = [
         <template v-if="activeTab === 'processors'">
             <GlassCard title="Processors (lscpu)">
                 <dl class="grid grid-cols-1 gap-x-8 gap-y-2.5 sm:grid-cols-2">
-                    <div v-for="entry in processors" :key="entry.key" class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
+                    <div
+                        v-for="entry in processors"
+                        :key="entry.key"
+                        class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"
+                    >
                         <dt class="text-xs text-white/45">{{ entry.key }}</dt>
                         <dd class="text-right font-mono text-xs text-white/80">{{ entry.value }}</dd>
                     </div>

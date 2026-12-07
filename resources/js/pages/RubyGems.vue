@@ -118,11 +118,23 @@ function submitUninstall() {
             <form class="mb-4 flex flex-wrap items-end gap-2" @submit.prevent="submitInstall">
                 <label class="block min-w-48 flex-1 sm:max-w-xs">
                     <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Nama gem</span>
-                    <input v-model="installForm.name" type="text" placeholder="Mis. rails" spellcheck="false" class="glass-input font-mono text-xs" />
+                    <input
+                        v-model="installForm.name"
+                        type="text"
+                        placeholder="Mis. rails"
+                        spellcheck="false"
+                        class="glass-input font-mono text-xs"
+                    />
                 </label>
                 <label class="block w-36">
                     <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Versi (opsional)</span>
-                    <input v-model="installForm.version" type="text" placeholder="7.1.0" spellcheck="false" class="glass-input font-mono text-xs" />
+                    <input
+                        v-model="installForm.version"
+                        type="text"
+                        placeholder="7.1.0"
+                        spellcheck="false"
+                        class="glass-input font-mono text-xs"
+                    />
                 </label>
                 <button
                     type="submit"
@@ -131,7 +143,9 @@ function submitUninstall() {
                 >
                     Install
                 </button>
-                <p v-if="errors.name || errors.version" class="w-full text-xs text-rose-300">{{ errors.name || errors.version }}</p>
+                <p v-if="errors.name || errors.version" class="w-full text-xs text-rose-300">
+                    {{ errors.name || errors.version }}
+                </p>
             </form>
 
             <div class="mb-4 flex flex-wrap items-center gap-3">
@@ -153,13 +167,21 @@ function submitUninstall() {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 font-mono">
-                        <tr v-for="gem in filtered" :key="`${gem.name}-${gem.version}`" class="transition hover:bg-white/[0.03]">
+                        <tr
+                            v-for="gem in filtered"
+                            :key="`${gem.name}-${gem.version}`"
+                            class="transition hover:bg-white/[0.03]"
+                        >
                             <td class="px-2 py-2.5 text-white/80">{{ gem.name }}</td>
                             <td class="px-2 py-2.5 text-white/50">{{ gem.version }}</td>
                             <td class="px-2 py-2.5">
                                 <span
                                     class="rounded-full px-2 py-0.5 text-[10px]"
-                                    :class="gem.default ? 'border border-white/15 bg-white/5 text-white/50' : 'border border-indigo-400/25 bg-indigo-400/10 text-indigo-200'"
+                                    :class="
+                                        gem.default
+                                            ? 'border border-white/15 bg-white/5 text-white/50'
+                                            : 'border border-indigo-400/25 bg-indigo-400/10 text-indigo-200'
+                                    "
                                 >
                                     {{ gem.default ? 'default' : 'terpasang' }}
                                 </span>
@@ -189,19 +211,42 @@ function submitUninstall() {
 
         <GlassCard v-if="showLog" :title="`Log: ${logTitle}`">
             <template #actions>
-                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">Tutup</button>
+                <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">
+                    Tutup
+                </button>
             </template>
-            <pre ref="logPre" class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed">{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
+            <pre
+                ref="logPre"
+                class="glass-editor max-h-96 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed"
+                >{{ logLines.join('\n') || 'Menunggu output…' }}</pre>
         </GlassCard>
 
-        <div v-if="uninstallTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="uninstallTarget = null">
+        <div
+            v-if="uninstallTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="uninstallTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Uninstall gem?</h2>
-                <p class="mt-2 font-mono text-sm text-white/80">{{ uninstallTarget.name }} <span class="text-white/40">{{ uninstallTarget.version }}</span></p>
+                <p class="mt-2 font-mono text-sm text-white/80">
+                    {{ uninstallTarget.name }} <span class="text-white/40">{{ uninstallTarget.version }}</span>
+                </p>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">Versi gem ini akan dihapus dari sistem.</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="uninstallTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitUninstall">Uninstall</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="uninstallTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitUninstall"
+                    >
+                        Uninstall
+                    </button>
                 </div>
             </section>
         </div>

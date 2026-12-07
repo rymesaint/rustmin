@@ -69,7 +69,6 @@ function capitalize(value: string): string {
     <Head title="Layanan" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Layanan" subtitle="Sistem">
-
         <GlassCard title="Layanan">
             <template #actions>
                 <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -83,7 +82,9 @@ function capitalize(value: string): string {
                         <button
                             type="button"
                             class="rounded-md px-2.5 py-1 transition"
-                            :class="serviceFilter === 'all' ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'"
+                            :class="
+                                serviceFilter === 'all' ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'
+                            "
                             @click="serviceFilter = 'all'"
                         >
                             Semua
@@ -169,7 +170,10 @@ function capitalize(value: string): string {
                         </button>
                     </div>
                 </li>
-                <li v-if="filteredServices.length === 0" class="px-2 py-6 text-center text-sm text-white/30 sm:col-span-2 xl:col-span-3">
+                <li
+                    v-if="filteredServices.length === 0"
+                    class="px-2 py-6 text-center text-sm text-white/30 sm:col-span-2 xl:col-span-3"
+                >
                     Tidak ada layanan yang cocok.
                 </li>
             </ul>

@@ -129,7 +129,10 @@ function kindLabel(entry: Entry): string {
 
 function symbolicToOctal(mode: string): string {
     if (mode.length < 10) return '644';
-    const bit = (chars: string) => (chars[0] === 'r' ? 4 : 0) + (chars[1] === 'w' ? 2 : 0) + (chars[2] === 'x' || chars[2] === 's' || chars[2] === 't' ? 1 : 0);
+    const bit = (chars: string) =>
+        (chars[0] === 'r' ? 4 : 0) +
+        (chars[1] === 'w' ? 2 : 0) +
+        (chars[2] === 'x' || chars[2] === 's' || chars[2] === 't' ? 1 : 0);
     const tri = (start: number) => bit(mode.slice(start, start + 3));
     return `${tri(1)}${tri(4)}${tri(7)}`;
 }
@@ -259,7 +262,13 @@ function submitRename() {
     router.post(
         '/files/rename',
         { src: renameTarget.value.path, dst: renameValue.value.trim() },
-        { preserveScroll: true, onSuccess: () => { renameTarget.value = null; void load(currentPath.value); } },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                renameTarget.value = null;
+                void load(currentPath.value);
+            },
+        },
     );
 }
 
@@ -268,7 +277,13 @@ function submitCopy() {
     router.post(
         '/files/copy',
         { src: copyTarget.value.path, dst: copyValue.value.trim() },
-        { preserveScroll: true, onSuccess: () => { copyTarget.value = null; void load(currentPath.value); } },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                copyTarget.value = null;
+                void load(currentPath.value);
+            },
+        },
     );
 }
 
@@ -277,7 +292,13 @@ function submitChmod() {
     router.post(
         '/files/chmod',
         { path: chmodTarget.value.path, mode: chmodValue.value.trim() },
-        { preserveScroll: true, onSuccess: () => { chmodTarget.value = null; void load(currentPath.value); } },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                chmodTarget.value = null;
+                void load(currentPath.value);
+            },
+        },
     );
 }
 
@@ -286,7 +307,13 @@ function submitChown() {
     router.post(
         '/files/chown',
         { path: chownTarget.value.path, owner: chownOwner.value.trim(), group: chownGroup.value.trim() },
-        { preserveScroll: true, onSuccess: () => { chownTarget.value = null; void load(currentPath.value); } },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                chownTarget.value = null;
+                void load(currentPath.value);
+            },
+        },
     );
 }
 
@@ -294,7 +321,14 @@ function submitMkdir() {
     router.post(
         '/files/mkdir',
         { path: joinPath(currentPath.value, mkdirName.value) },
-        { preserveScroll: true, onSuccess: () => { mkdirOpen.value = false; mkdirName.value = ''; void load(currentPath.value); } },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                mkdirOpen.value = false;
+                mkdirName.value = '';
+                void load(currentPath.value);
+            },
+        },
     );
 }
 
@@ -302,7 +336,14 @@ function submitCreate() {
     router.post(
         '/files/create',
         { path: joinPath(currentPath.value, createName.value) },
-        { preserveScroll: true, onSuccess: () => { createOpen.value = false; createName.value = ''; void load(currentPath.value); } },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                createOpen.value = false;
+                createName.value = '';
+                void load(currentPath.value);
+            },
+        },
     );
 }
 
@@ -419,12 +460,23 @@ function downloadHref(entry: Entry): string {
                 <button
                     type="button"
                     class="ml-auto rounded-lg border px-2.5 py-1.5 text-[11px] transition"
-                    :class="showHidden ? 'border-indigo-400/40 bg-indigo-400/15 text-white' : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'"
+                    :class="
+                        showHidden
+                            ? 'border-indigo-400/40 bg-indigo-400/15 text-white'
+                            : 'border-white/10 bg-white/5 text-white/60 hover:border-white/20 hover:text-white'
+                    "
                     @click="showHidden = !showHidden"
                 >
-                    {{ showHidden ? 'Sembunyikan' : 'Tampilkan' }} file tersembunyi<span v-if="hiddenCount > 0"> ({{ hiddenCount }})</span>
+                    {{ showHidden ? 'Sembunyikan' : 'Tampilkan' }} file tersembunyi<span v-if="hiddenCount > 0">
+                        ({{ hiddenCount }})</span
+                    >
                 </button>
-                <input v-model="search" type="search" placeholder="Saring nama…" class="glass-input w-44 py-1.5 text-xs" />
+                <input
+                    v-model="search"
+                    type="search"
+                    placeholder="Saring nama…"
+                    class="glass-input w-44 py-1.5 text-xs"
+                />
             </div>
 
             <p v-if="loadError" class="mb-3 text-xs text-rose-300">{{ loadError }}</p>
@@ -450,27 +502,74 @@ function downloadHref(entry: Entry): string {
                             @click="openEntry(entry)"
                         >
                             <td class="max-w-72 px-2 py-2.5">
-                                <span :class="entry.is_dir ? 'text-cyan-300' : 'text-white/75'">{{ entry.is_dir ? '▸' : '·' }} {{ entry.name }}</span>
+                                <span :class="entry.is_dir ? 'text-cyan-300' : 'text-white/75'"
+                                    >{{ entry.is_dir ? '▸' : '·' }} {{ entry.name }}</span
+                                >
                                 <span class="ml-2 text-[10px] uppercase text-white/25">{{ kindLabel(entry) }}</span>
                             </td>
                             <td class="px-2 py-2.5 text-white/50">{{ entry.is_dir ? '—' : formatSize(entry.size) }}</td>
                             <td class="hidden px-2 py-2.5 text-white/50 md:table-cell">{{ entry.mode }}</td>
                             <td class="hidden px-2 py-2.5 text-white/50 lg:table-cell">{{ entry.owner }}</td>
-                            <td class="hidden px-2 py-2.5 text-white/40 xl:table-cell">{{ formatDate(entry.modified) }}</td>
+                            <td class="hidden px-2 py-2.5 text-white/40 xl:table-cell">
+                                {{ formatDate(entry.modified) }}
+                            </td>
                             <td class="px-2 py-2.5" @click.stop>
                                 <div class="flex flex-wrap justify-end gap-1">
-                                    <button v-if="!entry.is_dir" type="button" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white" @click="openEntry(entry)">Edit</button>
-                                    <a :href="downloadHref(entry)" class="rounded-md border border-indigo-400/25 bg-indigo-400/10 px-2 py-1 text-[11px] text-indigo-200 transition hover:bg-indigo-400/20">Unduh</a>
-                                    <button type="button" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white" @click="openRename(entry)">Rename</button>
-                                    <button type="button" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white" @click="openCopy(entry)">Salin</button>
-                                    <button type="button" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white" @click="openChmod(entry)">Mode</button>
-                                    <button type="button" class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white" @click="openChown(entry)">Pemilik</button>
-                                    <button type="button" class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[11px] text-rose-300 transition hover:bg-rose-400/20" @click="deleteTarget = entry">Hapus</button>
+                                    <button
+                                        v-if="!entry.is_dir"
+                                        type="button"
+                                        class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="openEntry(entry)"
+                                    >
+                                        Edit
+                                    </button>
+                                    <a
+                                        :href="downloadHref(entry)"
+                                        class="rounded-md border border-indigo-400/25 bg-indigo-400/10 px-2 py-1 text-[11px] text-indigo-200 transition hover:bg-indigo-400/20"
+                                        >Unduh</a
+                                    >
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="openRename(entry)"
+                                    >
+                                        Rename
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="openCopy(entry)"
+                                    >
+                                        Salin
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="openChmod(entry)"
+                                    >
+                                        Mode
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/70 transition hover:border-white/20 hover:text-white"
+                                        @click="openChown(entry)"
+                                    >
+                                        Pemilik
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2 py-1 text-[11px] text-rose-300 transition hover:bg-rose-400/20"
+                                        @click="deleteTarget = entry"
+                                    >
+                                        Hapus
+                                    </button>
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="filtered.length === 0 && !loading">
-                            <td colspan="6" class="px-2 py-6 text-center text-white/30">Direktori kosong atau tidak ada yang cocok.</td>
+                            <td colspan="6" class="px-2 py-6 text-center text-white/30">
+                                Direktori kosong atau tidak ada yang cocok.
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -478,144 +577,349 @@ function downloadHref(entry: Entry): string {
         </GlassCard>
 
         <GlassCard title="Transfer File">
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" class="rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20" @click="uploadOpen = true">
-                        Upload ke server…
-                    </button>
-                    <button type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="webOpen = true">
-                        Unduh dari web…
-                    </button>
-                    <button type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="mkdirOpen = true">
-                        Folder baru…
-                    </button>
-                    <button type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="createOpen = true">
-                        File baru…
-                    </button>
-                </div>
-                <p class="mt-4 text-xs leading-relaxed text-white/40">
-                    Upload masuk ke direktori yang sedang dibuka ({{ currentPath }}), maks 100 MB per file. Unduh dari
-                    web hanya menerima URL http/https (maks 500 MB). Unduh dari server tersedia di tombol Unduh setiap
-                    baris — direktori diunduh sebagai .tar.gz.
-                </p>
-                <p v-if="errors.dir || errors.file" class="mt-3 text-xs text-rose-300">{{ errors.dir || errors.file }}</p>
-            </GlassCard>
+            <div class="flex flex-wrap gap-2">
+                <button
+                    type="button"
+                    class="rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+                    @click="uploadOpen = true"
+                >
+                    Upload ke server…
+                </button>
+                <button
+                    type="button"
+                    class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                    @click="webOpen = true"
+                >
+                    Unduh dari web…
+                </button>
+                <button
+                    type="button"
+                    class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                    @click="mkdirOpen = true"
+                >
+                    Folder baru…
+                </button>
+                <button
+                    type="button"
+                    class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                    @click="createOpen = true"
+                >
+                    File baru…
+                </button>
+            </div>
+            <p class="mt-4 text-xs leading-relaxed text-white/40">
+                Upload masuk ke direktori yang sedang dibuka ({{ currentPath }}), maks 100 MB per file. Unduh dari web
+                hanya menerima URL http/https (maks 500 MB). Unduh dari server tersedia di tombol Unduh setiap baris —
+                direktori diunduh sebagai .tar.gz.
+            </p>
+            <p v-if="errors.dir || errors.file" class="mt-3 text-xs text-rose-300">{{ errors.dir || errors.file }}</p>
+        </GlassCard>
 
-
-        <div v-if="deleteTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="deleteTarget = null">
+        <div
+            v-if="deleteTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="deleteTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus {{ deleteTarget.is_dir ? 'direktori' : 'file' }}?</h2>
                 <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">{{ deleteTarget.path }}</p>
-                <p v-if="deleteTarget.is_dir" class="mt-2 text-sm text-white/50">Seluruh isi direktori ikut terhapus permanen.</p>
+                <p v-if="deleteTarget.is_dir" class="mt-2 text-sm text-white/50">
+                    Seluruh isi direktori ikut terhapus permanen.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDelete">Hapus</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDelete"
+                    >
+                        Hapus
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="confirmSave" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="confirmSave = false">
+        <div
+            v-if="confirmSave"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmSave = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Simpan perubahan?</h2>
                 <p class="mt-2 break-all font-mono text-xs text-white/60">{{ editingPath }}</p>
-                <p class="mt-2 text-sm text-white/50">Isi file saat ini ditimpa tanpa cadangan. Pastikan perubahan sudah benar.</p>
+                <p class="mt-2 text-sm text-white/50">
+                    Isi file saat ini ditimpa tanpa cadangan. Pastikan perubahan sudah benar.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmSave = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitSave">Simpan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmSave = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitSave"
+                    >
+                        Simpan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="renameTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="renameTarget = null">
+        <div
+            v-if="renameTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="renameTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Rename / pindah</h2>
                 <label class="mt-3 block text-xs font-medium uppercase tracking-wider text-white/50">Path tujuan</label>
-                <input v-model="renameValue" type="text" spellcheck="false" class="glass-input mt-1.5 font-mono text-xs" />
+                <input
+                    v-model="renameValue"
+                    type="text"
+                    spellcheck="false"
+                    class="glass-input mt-1.5 font-mono text-xs"
+                />
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="renameTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitRename">Terapkan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="renameTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitRename"
+                    >
+                        Terapkan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="copyTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="copyTarget = null">
+        <div
+            v-if="copyTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="copyTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Salin ke</h2>
-                <label class="mt-3 block text-xs font-medium uppercase tracking-wider text-white/50">Path tujuan (harus belum ada)</label>
-                <input v-model="copyValue" type="text" spellcheck="false" class="glass-input mt-1.5 font-mono text-xs" />
+                <label class="mt-3 block text-xs font-medium uppercase tracking-wider text-white/50"
+                    >Path tujuan (harus belum ada)</label
+                >
+                <input
+                    v-model="copyValue"
+                    type="text"
+                    spellcheck="false"
+                    class="glass-input mt-1.5 font-mono text-xs"
+                />
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="copyTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitCopy">Salin</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="copyTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitCopy"
+                    >
+                        Salin
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="chmodTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="chmodTarget = null">
+        <div
+            v-if="chmodTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="chmodTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Mode</h2>
                 <p class="mt-1 break-all font-mono text-xs text-white/50">{{ chmodTarget.path }}</p>
-                <label class="mt-3 block text-xs font-medium uppercase tracking-wider text-white/50">Mode oktal (3–4 digit)</label>
-                <input v-model="chmodValue" type="text" maxlength="4" spellcheck="false" class="glass-input mt-1.5 w-32 font-mono text-xs" />
+                <label class="mt-3 block text-xs font-medium uppercase tracking-wider text-white/50"
+                    >Mode oktal (3–4 digit)</label
+                >
+                <input
+                    v-model="chmodValue"
+                    type="text"
+                    maxlength="4"
+                    spellcheck="false"
+                    class="glass-input mt-1.5 w-32 font-mono text-xs"
+                />
                 <p class="mt-2 text-xs text-white/35">Contoh: 755 untuk direktori, 644 untuk file.</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="chmodTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitChmod">Terapkan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="chmodTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitChmod"
+                    >
+                        Terapkan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="chownTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="chownTarget = null">
+        <div
+            v-if="chownTarget"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="chownTarget = null"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Pemilik</h2>
                 <p class="mt-1 break-all font-mono text-xs text-white/50">{{ chownTarget.path }}</p>
                 <div class="mt-3 grid grid-cols-2 gap-3">
                     <label class="block text-xs font-medium uppercase tracking-wider text-white/50">
                         Pengguna
-                        <input v-model="chownOwner" type="text" spellcheck="false" class="glass-input mt-1.5 font-mono text-xs" />
+                        <input
+                            v-model="chownOwner"
+                            type="text"
+                            spellcheck="false"
+                            class="glass-input mt-1.5 font-mono text-xs"
+                        />
                     </label>
                     <label class="block text-xs font-medium uppercase tracking-wider text-white/50">
                         Grup
-                        <input v-model="chownGroup" type="text" spellcheck="false" class="glass-input mt-1.5 font-mono text-xs" />
+                        <input
+                            v-model="chownGroup"
+                            type="text"
+                            spellcheck="false"
+                            class="glass-input mt-1.5 font-mono text-xs"
+                        />
                     </label>
                 </div>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="chownTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitChown">Terapkan</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="chownTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitChown"
+                    >
+                        Terapkan
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="mkdirOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="mkdirOpen = false">
+        <div
+            v-if="mkdirOpen"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="mkdirOpen = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Folder baru</h2>
                 <p class="mt-1 font-mono text-xs text-white/45">di {{ currentPath }}</p>
-                <input v-model="mkdirName" type="text" placeholder="nama-folder" spellcheck="false" class="glass-input mt-3 font-mono text-xs" @keyup.enter="submitMkdir" />
+                <input
+                    v-model="mkdirName"
+                    type="text"
+                    placeholder="nama-folder"
+                    spellcheck="false"
+                    class="glass-input mt-3 font-mono text-xs"
+                    @keyup.enter="submitMkdir"
+                />
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="mkdirOpen = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitMkdir">Buat folder</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="mkdirOpen = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitMkdir"
+                    >
+                        Buat folder
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="createOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="createOpen = false">
+        <div
+            v-if="createOpen"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="createOpen = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">File baru</h2>
                 <p class="mt-1 font-mono text-xs text-white/45">di {{ currentPath }}</p>
-                <input v-model="createName" type="text" placeholder="nama-file.txt" spellcheck="false" class="glass-input mt-3 font-mono text-xs" @keyup.enter="submitCreate" />
+                <input
+                    v-model="createName"
+                    type="text"
+                    placeholder="nama-file.txt"
+                    spellcheck="false"
+                    class="glass-input mt-3 font-mono text-xs"
+                    @keyup.enter="submitCreate"
+                />
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="createOpen = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitCreate">Buat file</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="createOpen = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitCreate"
+                    >
+                        Buat file
+                    </button>
                 </div>
             </section>
         </div>
 
-        <div v-if="uploadOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="uploadOpen = false">
+        <div
+            v-if="uploadOpen"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="uploadOpen = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Upload ke server</h2>
                 <p class="mt-1 font-mono text-xs text-white/45">tujuan: {{ currentPath }}</p>
-                <input type="file" class="mt-4 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80" @change="onFileChange" />
+                <input
+                    type="file"
+                    class="mt-4 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                    @change="onFileChange"
+                />
                 <p class="mt-2 text-xs text-white/35">Maks 100 MB. File dengan nama yang sama akan ditimpa.</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="uploadOpen = false">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="uploadOpen = false"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="uploadBusy || !uploadForm.file"
@@ -628,15 +932,32 @@ function downloadHref(entry: Entry): string {
             </section>
         </div>
 
-        <div v-if="webOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" @click.self="webOpen = false">
+        <div
+            v-if="webOpen"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="webOpen = false"
+        >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Unduh dari web</h2>
                 <p class="mt-1 font-mono text-xs text-white/45">tujuan: {{ currentPath }}</p>
                 <label class="mt-3 block text-xs font-medium uppercase tracking-wider text-white/50">URL</label>
-                <input v-model="webUrl" type="url" placeholder="https://contoh.com/file.zip" spellcheck="false" class="glass-input mt-1.5 font-mono text-xs" @keyup.enter="submitWeb" />
+                <input
+                    v-model="webUrl"
+                    type="url"
+                    placeholder="https://contoh.com/file.zip"
+                    spellcheck="false"
+                    class="glass-input mt-1.5 font-mono text-xs"
+                    @keyup.enter="submitWeb"
+                />
                 <p v-if="errors.url" class="mt-2 text-xs text-rose-300">{{ errors.url }}</p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="webOpen = false">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="webOpen = false"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="webBusy || !webUrl.trim()"
@@ -648,14 +969,24 @@ function downloadHref(entry: Entry): string {
                 </div>
             </section>
         </div>
-        <div v-if="editorOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-sm" @click.self="editorOpen = false">
+        <div
+            v-if="editorOpen"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-sm"
+            @click.self="editorOpen = false"
+        >
             <section class="glass-card flex max-h-full w-full max-w-3xl flex-col p-6">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
                         <h2 class="text-lg font-semibold">Edit File</h2>
-                        <p class="mt-0.5 truncate font-mono text-xs text-white/45" :title="editingPath">{{ editingPath }}</p>
+                        <p class="mt-0.5 truncate font-mono text-xs text-white/45" :title="editingPath">
+                            {{ editingPath }}
+                        </p>
                     </div>
-                    <button type="button" class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="editorOpen = false">
+                    <button
+                        type="button"
+                        class="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="editorOpen = false"
+                    >
                         Tutup
                     </button>
                 </div>

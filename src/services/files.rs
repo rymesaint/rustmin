@@ -72,9 +72,13 @@ pub fn parent_of(path: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    trimmed
-        .rsplit_once('/')
-        .map(|(parent, _)| if parent.is_empty() { "/".to_string() } else { parent.to_string() })
+    trimmed.rsplit_once('/').map(|(parent, _)| {
+        if parent.is_empty() {
+            "/".to_string()
+        } else {
+            parent.to_string()
+        }
+    })
 }
 
 pub fn base_name(path: &str) -> String {
@@ -115,7 +119,9 @@ pub fn valid_owner(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 32
         && value.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '_')
-        && value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
 pub fn valid_url(url: &str) -> bool {
@@ -158,7 +164,11 @@ pub async fn list(path: &str) -> Result<Vec<Entry>, String> {
         })
         .collect();
 
-    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
     Ok(entries)
 }
 
@@ -172,8 +182,7 @@ pub async fn read_text(path: &str) -> Result<ReadResult, String> {
         return Err("File tidak dapat dibaca atau terlalu besar (maks 2 MB untuk editor teks).".to_string());
     }
 
-    let binary = stdout.iter().take(8192).any(|b| *b == 0)
-        || std::str::from_utf8(&stdout).is_err();
+    let binary = stdout.iter().take(8192).any(|b| *b == 0) || std::str::from_utf8(&stdout).is_err();
     let content = if binary {
         String::new()
     } else {
@@ -218,10 +227,7 @@ pub async fn chmod(path: &str, mode: &str) -> bool {
 }
 
 pub async fn chown(path: &str, owner: &str, group: &str) -> bool {
-    write_allowed(path)
-        && valid_owner(owner)
-        && valid_owner(group)
-        && ok("chown", &[owner, group, path]).await
+    write_allowed(path) && valid_owner(owner) && valid_owner(group) && ok("chown", &[owner, group, path]).await
 }
 
 pub async fn download_web(url: &str, dir: &str) -> Result<String, String> {
@@ -283,10 +289,10 @@ async fn run(cmd: &str, args: &[&str], stdin_data: Option<&[u8]>) -> (bool, Vec<
         return (false, Vec::new(), Vec::new());
     };
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(data) = stdin_data {
-            let _ = stdin.write_all(data).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data).await;
     }
 
     match child.wait_with_output().await {
@@ -298,8 +304,7 @@ async fn run(cmd: &str, args: &[&str], stdin_data: Option<&[u8]>) -> (bool, Vec<
 #[cfg(test)]
 mod tests {
     use super::{
-        base_name, join, parent_of, read_allowed, sanitize_file_name, valid_mode, valid_owner, valid_url,
-        write_allowed,
+        base_name, join, parent_of, read_allowed, sanitize_file_name, valid_mode, valid_owner, valid_url, write_allowed,
     };
 
     #[test]

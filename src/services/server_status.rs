@@ -1,7 +1,7 @@
 use serde::Serialize;
 use tokio::process::Command;
 
-use crate::services::{services, system};
+use crate::services::{service_control, system};
 
 #[derive(Serialize, Clone)]
 pub struct ListeningPort {
@@ -20,17 +20,14 @@ pub struct FailedUnit {
 #[derive(Serialize)]
 pub struct LightStatus {
     pub metrics: system::Metrics,
-    pub services: Vec<services::ServiceStatus>,
+    pub services: Vec<service_control::ServiceStatus>,
     pub processes: Vec<system::Process>,
     pub ports: Vec<ListeningPort>,
     pub failed: Vec<FailedUnit>,
 }
 
 pub async fn listening_ports() -> Vec<ListeningPort> {
-    let output = Command::new("ss")
-        .args(["-H", "-tln"])
-        .output()
-        .await;
+    let output = Command::new("ss").args(["-H", "-tln"]).output().await;
 
     let Ok(output) = output else {
         return Vec::new();
@@ -109,7 +106,7 @@ pub async fn failed_units() -> Vec<FailedUnit> {
 pub async fn light() -> LightStatus {
     let (metrics, service_list, processes, ports, failed) = tokio::join!(
         system::metrics(),
-        services::statuses(),
+        service_control::statuses(),
         system::processes(),
         listening_ports(),
         failed_units(),

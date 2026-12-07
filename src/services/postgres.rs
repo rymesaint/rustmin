@@ -31,19 +31,22 @@ pub const PRIVILEGES: [&str; 17] = [
 pub const SYSTEM_DATABASES: [&str; 3] = ["postgres", "template0", "template1"];
 
 const CACHE_TTL: Duration = Duration::from_secs(60);
-static DATABASES_CACHE: Mutex<Option<HashMap<String, (Instant, Vec<DatabaseInfo>)>>> = Mutex::new(None);
-static TABLES_CACHE: Mutex<Option<HashMap<String, (Instant, Vec<TableInfo>)>>> = Mutex::new(None);
+type CachedDatabases = HashMap<String, (Instant, Vec<DatabaseInfo>)>;
+type CachedTables = HashMap<String, (Instant, Vec<TableInfo>)>;
+
+static DATABASES_CACHE: Mutex<Option<CachedDatabases>> = Mutex::new(None);
+static TABLES_CACHE: Mutex<Option<CachedTables>> = Mutex::new(None);
 
 pub fn invalidate_cache() {
-    if let Ok(mut cache) = DATABASES_CACHE.lock() {
-        if let Some(map) = cache.as_mut() {
-            map.clear();
-        }
+    if let Ok(mut cache) = DATABASES_CACHE.lock()
+        && let Some(map) = cache.as_mut()
+    {
+        map.clear();
     }
-    if let Ok(mut cache) = TABLES_CACHE.lock() {
-        if let Some(map) = cache.as_mut() {
-            map.clear();
-        }
+    if let Ok(mut cache) = TABLES_CACHE.lock()
+        && let Some(map) = cache.as_mut()
+    {
+        map.clear();
     }
 }
 
@@ -178,29 +181,31 @@ pub async fn ping(port: &str) -> String {
 }
 
 pub async fn databases(port: &str) -> Vec<DatabaseInfo> {
-    if let Ok(cache) = DATABASES_CACHE.lock() {
-        if let Some(map) = cache.as_ref() {
-            if let Some((at, value)) = map.get(port) {
-                if at.elapsed() < CACHE_TTL {
-                    return value.clone();
-                }
-            }
-        }
+    if let Ok(cache) = DATABASES_CACHE.lock()
+        && let Some(map) = cache.as_ref()
+        && let Some((at, value)) = map.get(port)
+        && at.elapsed() < CACHE_TTL
+    {
+        return value.clone();
     }
 
-    let databases: Vec<DatabaseInfo> = lines(port, &["dbs"]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 5 {
-            return None;
-        }
-        Some(DatabaseInfo {
-            name: f[0].to_string(),
-            tables: f[1].parse().unwrap_or(0),
-            views: f[2].parse().unwrap_or(0),
-            indexes: f[3].parse().unwrap_or(0),
-            size_mb: f[4].parse().unwrap_or(0.0),
+    let databases: Vec<DatabaseInfo> = lines(port, &["dbs"])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 5 {
+                return None;
+            }
+            Some(DatabaseInfo {
+                name: f[0].to_string(),
+                tables: f[1].parse().unwrap_or(0),
+                views: f[2].parse().unwrap_or(0),
+                indexes: f[3].parse().unwrap_or(0),
+                size_mb: f[4].parse().unwrap_or(0.0),
+            })
         })
-    }).collect();
+        .collect();
 
     if let Ok(mut cache) = DATABASES_CACHE.lock() {
         let map = cache.get_or_insert_with(HashMap::new);
@@ -217,31 +222,33 @@ pub async fn tables(port: &str, db: &str) -> Vec<TableInfo> {
 
     let cache_key = format!("{port}:{db}");
 
-    if let Ok(cache) = TABLES_CACHE.lock() {
-        if let Some(map) = cache.as_ref() {
-            if let Some((at, value)) = map.get(&cache_key) {
-                if at.elapsed() < CACHE_TTL {
-                    return value.clone();
-                }
-            }
-        }
+    if let Ok(cache) = TABLES_CACHE.lock()
+        && let Some(map) = cache.as_ref()
+        && let Some((at, value)) = map.get(&cache_key)
+        && at.elapsed() < CACHE_TTL
+    {
+        return value.clone();
     }
 
-    let tables: Vec<TableInfo> = lines(port, &["tables", db]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 7 {
-            return None;
-        }
-        Some(TableInfo {
-            schema: f[0].to_string(),
-            name: f[1].to_string(),
-            table_type: f[2].to_string(),
-            owner: f[3].to_string(),
-            size_mb: f[4].parse().unwrap_or(0.0),
-            rows: f[5].parse().unwrap_or(0),
-            indexes: f[6].parse().unwrap_or(0),
+    let tables: Vec<TableInfo> = lines(port, &["tables", db])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 7 {
+                return None;
+            }
+            Some(TableInfo {
+                schema: f[0].to_string(),
+                name: f[1].to_string(),
+                table_type: f[2].to_string(),
+                owner: f[3].to_string(),
+                size_mb: f[4].parse().unwrap_or(0.0),
+                rows: f[5].parse().unwrap_or(0),
+                indexes: f[6].parse().unwrap_or(0),
+            })
         })
-    }).collect();
+        .collect();
 
     if let Ok(mut cache) = TABLES_CACHE.lock() {
         let map = cache.get_or_insert_with(HashMap::new);
@@ -256,20 +263,24 @@ pub async fn columns(port: &str, db: &str, schema: &str, table: &str) -> Vec<Col
         return Vec::new();
     }
 
-    lines(port, &["columns", db, schema, table]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 6 {
-            return None;
-        }
-        Some(ColumnInfo {
-            name: f[0].to_string(),
-            column_type: f[1].to_string(),
-            nullable: f[2].to_string(),
-            key: f[3].to_string(),
-            default: f[4].to_string(),
-            extra: f[5].to_string(),
+    lines(port, &["columns", db, schema, table])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 6 {
+                return None;
+            }
+            Some(ColumnInfo {
+                name: f[0].to_string(),
+                column_type: f[1].to_string(),
+                nullable: f[2].to_string(),
+                key: f[3].to_string(),
+                default: f[4].to_string(),
+                extra: f[5].to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 pub async fn primary_key(port: &str, db: &str, schema: &str, table: &str) -> Vec<String> {
@@ -323,6 +334,7 @@ pub fn hex_encode(value: &str) -> String {
     value.bytes().map(|b| format!("{b:02x}")).collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn update_cell(
     port: &str,
     db: &str,
@@ -342,16 +354,19 @@ pub async fn update_cell(
         return false;
     }
 
-    ok(port, &[
-        "update-cell",
-        db,
-        schema,
-        table,
-        column,
-        pk_column,
-        &hex_encode(pk_value),
-        &hex_encode(value),
-    ])
+    ok(
+        port,
+        &[
+            "update-cell",
+            db,
+            schema,
+            table,
+            column,
+            pk_column,
+            &hex_encode(pk_value),
+            &hex_encode(value),
+        ],
+    )
     .await
 }
 
@@ -360,7 +375,11 @@ pub async fn delete_row(port: &str, db: &str, schema: &str, table: &str, pk_colu
         return false;
     }
 
-    ok(port, &["delete-row", db, schema, table, pk_column, &hex_encode(pk_value)]).await
+    ok(
+        port,
+        &["delete-row", db, schema, table, pk_column, &hex_encode(pk_value)],
+    )
+    .await
 }
 
 pub async fn create_database(port: &str, name: &str) -> bool {
@@ -372,7 +391,10 @@ pub async fn create_database(port: &str, name: &str) -> bool {
 }
 
 pub async fn rename_database(port: &str, old: &str, new: &str) -> bool {
-    let ok = valid_ident(old) && valid_ident(new) && !SYSTEM_DATABASES.contains(&old) && ok(port, &["rename-db", old, new]).await;
+    let ok = valid_ident(old)
+        && valid_ident(new)
+        && !SYSTEM_DATABASES.contains(&old)
+        && ok(port, &["rename-db", old, new]).await;
     if ok {
         invalidate_cache();
     }
@@ -388,17 +410,21 @@ pub async fn drop_database(port: &str, name: &str) -> bool {
 }
 
 pub async fn users(port: &str) -> Vec<DbUser> {
-    lines(port, &["users"]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 3 {
-            return None;
-        }
-        Some(DbUser {
-            user: f[0].to_string(),
-            host: f[1].to_string(),
-            plugin: f[2].to_string(),
+    lines(port, &["users"])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 3 {
+                return None;
+            }
+            Some(DbUser {
+                user: f[0].to_string(),
+                host: f[1].to_string(),
+                plugin: f[2].to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 pub async fn grants(port: &str, user: &str) -> Vec<String> {
@@ -421,6 +447,7 @@ pub async fn drop_user(port: &str, user: &str) -> bool {
     valid_role(user) && user != "postgres" && ok(port, &["drop-user", user]).await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn grant(
     port: &str,
     user: &str,
@@ -605,11 +632,17 @@ async fn lines(port: &str, args: &[&str]) -> Vec<String> {
 }
 
 async fn ok(port: &str, args: &[&str]) -> bool {
-    run(port, args, None).await.map(|(status, _, _)| status).unwrap_or(false)
+    run(port, args, None)
+        .await
+        .map(|(status, _, _)| status)
+        .unwrap_or(false)
 }
 
 async fn ok_with_stdin(port: &str, args: &[&str], stdin_data: &str) -> bool {
-    run(port, args, Some(stdin_data)).await.map(|(status, _, _)| status).unwrap_or(false)
+    run(port, args, Some(stdin_data))
+        .await
+        .map(|(status, _, _)| status)
+        .unwrap_or(false)
 }
 
 async fn run(port: &str, args: &[&str], stdin_data: Option<&str>) -> Option<(bool, String, String)> {
@@ -625,10 +658,10 @@ async fn run(port: &str, args: &[&str], stdin_data: Option<&str>) -> Option<(boo
 
     let mut child = cmd.spawn().ok()?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(data) = stdin_data {
-            let _ = stdin.write_all(data.as_bytes()).await;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(data) = stdin_data
+    {
+        let _ = stdin.write_all(data.as_bytes()).await;
     }
 
     let output = child.wait_with_output().await.ok()?;
@@ -671,22 +704,26 @@ pub struct HbaRule {
 }
 
 pub async fn hba_rules(port: &str) -> Vec<HbaRule> {
-    lines(port, &["hba-list"]).await.into_iter().filter_map(|line| {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 8 {
-            return None;
-        }
-        Some(HbaRule {
-            line: f[0].parse().ok()?,
-            kind: f[1].to_string(),
-            database: f[2].to_string(),
-            user: f[3].to_string(),
-            address: f[4].to_string(),
-            netmask: f[5].to_string(),
-            method: f[6].to_string(),
-            error: f[7].to_string(),
+    lines(port, &["hba-list"])
+        .await
+        .into_iter()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 8 {
+                return None;
+            }
+            Some(HbaRule {
+                line: f[0].parse().ok()?,
+                kind: f[1].to_string(),
+                database: f[2].to_string(),
+                user: f[3].to_string(),
+                address: f[4].to_string(),
+                netmask: f[5].to_string(),
+                method: f[6].to_string(),
+                error: f[7].to_string(),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 fn valid_name_list(value: &str) -> bool {
@@ -783,7 +820,7 @@ pub fn list_dumps() -> Vec<DumpInfo> {
         })
         .collect();
 
-    dumps.sort_by(|a, b| b.modified.cmp(&a.modified));
+    dumps.sort_by_key(|item| std::cmp::Reverse(item.modified));
     dumps
 }
 

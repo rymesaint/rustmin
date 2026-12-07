@@ -336,7 +336,7 @@ fn awstats_reports() -> Vec<AwstatsReport> {
         })
         .collect();
 
-    reports.sort_by(|a, b| b.modified.cmp(&a.modified));
+    reports.sort_by_key(|item| std::cmp::Reverse(item.modified));
     reports
 }
 
@@ -347,10 +347,7 @@ pub struct GenerateReport {
     pub domain: String,
 }
 
-pub async fn awstats_generate(
-    session: Session,
-    Valid(form): Valid<GenerateReport>,
-) -> laravel::Result<Redirect> {
+pub async fn awstats_generate(session: Session, Valid(form): Valid<GenerateReport>) -> laravel::Result<Redirect> {
     let domain = form.domain.trim().to_string();
 
     if !server_modules::awstats_domains().contains(&domain) {
@@ -373,8 +370,7 @@ pub async fn awstats_report_file(Params(domain): Params<String>) -> laravel::Res
         laravel::abort!(404);
     }
 
-    let path: PathBuf = Path::new("/opt/rustmin/awstats")
-        .join(format!("awstats.{domain}.html"));
+    let path: PathBuf = Path::new("/opt/rustmin/awstats").join(format!("awstats.{domain}.html"));
 
     if !path.exists() {
         laravel::abort!(404);
@@ -407,14 +403,10 @@ pub async fn test_config(
     tracing::info!(actor, module = %module_id, path, outcome = ?outcome, "config test");
 
     match outcome {
-        server_modules::TestOutcome::Valid => Ok(Redirect::back().with(
-            "status",
-            format!("Konfigurasi {path} valid."),
-        )),
-        server_modules::TestOutcome::Unavailable => Ok(Redirect::back().with(
-            "status",
-            "Tes konfigurasi tidak tersedia untuk modul ini.",
-        )),
+        server_modules::TestOutcome::Valid => Ok(Redirect::back().with("status", format!("Konfigurasi {path} valid."))),
+        server_modules::TestOutcome::Unavailable => {
+            Ok(Redirect::back().with("status", "Tes konfigurasi tidak tersedia untuk modul ini."))
+        }
         server_modules::TestOutcome::Invalid => {
             let detail = if output.is_empty() {
                 "Tes konfigurasi gagal.".to_string()
@@ -433,10 +425,7 @@ pub struct SetupResponse {
     pub message: String,
 }
 
-pub async fn setup(
-    session: Session,
-    Params(module_id): Params<String>,
-) -> laravel::Result<Json<SetupResponse>> {
+pub async fn setup(session: Session, Params(module_id): Params<String>) -> laravel::Result<Json<SetupResponse>> {
     let Some(module) = server_modules::module(&module_id).await else {
         laravel::abort!(404);
     };

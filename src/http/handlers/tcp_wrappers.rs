@@ -37,7 +37,10 @@ pub async fn add_rule(session: Session, Valid(form): Valid<AddRuleForm>) -> lara
     let daemon = form.daemon.trim().to_string();
     let clients = form.clients.trim().to_string();
 
-    if !tcp_wrappers::valid_file(&file) || !tcp_wrappers::valid_daemon(&daemon) || !tcp_wrappers::valid_clients(&clients) {
+    if !tcp_wrappers::valid_file(&file)
+        || !tcp_wrappers::valid_daemon(&daemon)
+        || !tcp_wrappers::valid_clients(&clients)
+    {
         invalid!(daemon => "File, daemon, atau daftar klien tidak valid.");
     }
 
@@ -89,7 +92,10 @@ pub async fn save_file(session: Session, Valid(form): Valid<SaveFileForm>) -> la
     let ok = tcp_wrappers::write_file(&file, &form.content).await;
     tracing::info!(actor = %actor(&session), file, ok, "tcp wrappers save");
     match ok {
-        true => Ok(Redirect::back().with("status", format!("hosts.{} disimpan.", if file == "allow" { "allow" } else { "deny" }))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("hosts.{} disimpan.", if file == "allow" { "allow" } else { "deny" }),
+        )),
         false => invalid!(content => "Isi file tidak valid (format: daemon: klien per baris)."),
     }
 }

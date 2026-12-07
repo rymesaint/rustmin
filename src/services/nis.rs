@@ -142,7 +142,8 @@ pub async fn service_control(name: &str, action: &str) -> bool {
 }
 
 pub async fn maps() -> Vec<NisMap> {
-    run(&["table-list"]).await
+    run(&["table-list"])
+        .await
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
@@ -170,9 +171,7 @@ pub async fn table_read(map: &str) -> Result<String, String> {
 }
 
 pub async fn table_write(map: &str, content: &str) -> bool {
-    valid_map_name(map)
-        && content.len() <= 1024 * 1024
-        && run_stdin(&["table-write", map], content.as_bytes()).await
+    valid_map_name(map) && content.len() <= 1024 * 1024 && run_stdin(&["table-write", map], content.as_bytes()).await
 }
 
 pub async fn read_file(key: &str) -> String {
@@ -187,10 +186,7 @@ pub fn valid_securenets(content: &str) -> bool {
             return true;
         }
         let parts: Vec<&str> = line.split_whitespace().collect();
-        (parts.len() == 1 || parts.len() == 2)
-            && parts
-                .iter()
-                .all(|part| part.parse::<std::net::Ipv4Addr>().is_ok())
+        (parts.len() == 1 || parts.len() == 2) && parts.iter().all(|part| part.parse::<std::net::Ipv4Addr>().is_ok())
     })
 }
 
@@ -266,7 +262,10 @@ async fn run_status(args: &[&str]) -> (bool, String) {
         .await;
 
     match output {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }
@@ -299,10 +298,10 @@ mod tests {
 
     #[test]
     fn validates_nis_inputs() {
-        assert!(valid_domain("rumahmode.co.id"));
+        assert!(valid_domain("example.co.id"));
         assert!(valid_domain("corp"));
         assert!(!valid_domain("bad domain"));
-        assert!(valid_server("nis.rumahmode.co.id"));
+        assert!(valid_server("nis.example.co.id"));
         assert!(valid_server("192.0.2.10"));
         assert!(!valid_server("host;id"));
         assert!(!valid_server("localhost"));

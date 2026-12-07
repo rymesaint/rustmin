@@ -1,6 +1,6 @@
 [Unit]
 Description=RustMin server panel
-Documentation=https://server.rumahmode.co.id
+Documentation=https://github.com/rymesaint/rustmin
 After=network-online.target postgresql.service
 Wants=network-online.target
 

@@ -105,10 +105,7 @@ fn usage_from_meminfo(total_key: &str, free_key: &str) -> Usage {
 }
 
 pub async fn disk_summary() -> Usage {
-    let output = tokio::process::Command::new("df")
-        .args(["-kP", "/"])
-        .output()
-        .await;
+    let output = tokio::process::Command::new("df").args(["-kP", "/"]).output().await;
 
     let Ok(output) = output else {
         return empty_usage();

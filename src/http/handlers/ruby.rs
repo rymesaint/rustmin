@@ -40,10 +40,10 @@ pub async fn install(session: Session, Valid(form): Valid<InstallGem>) -> larave
     if !ruby::valid_name(&name) {
         invalid!(name => "Nama gem tidak valid.");
     }
-    if let Some(version) = version {
-        if !ruby::valid_version(version) {
-            invalid!(version => "Versi gem tidak valid.");
-        }
+    if let Some(version) = version
+        && !ruby::valid_version(version)
+    {
+        invalid!(version => "Versi gem tidak valid.");
     }
 
     let started = ruby::start_install(&name, version).await;
@@ -76,7 +76,10 @@ pub async fn uninstall(session: Session, Valid(form): Valid<UninstallGem>) -> la
     tracing::info!(actor = %actor(&session), name, version, started, "ruby gem uninstall");
 
     match started {
-        true => Ok(Redirect::back().with("status", format!("Pencabutan gem {name} {version} dimulai di background."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("Pencabutan gem {name} {version} dimulai di background."),
+        )),
         false => invalid!(name => "Pencabutan tidak dapat dimulai."),
     }
 }

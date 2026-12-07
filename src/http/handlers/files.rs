@@ -337,7 +337,7 @@ pub struct UploadToServer {
 
 pub async fn upload(session: Session, Valid(form): Valid<UploadToServer>) -> laravel::Result<Redirect> {
     let dir = form.dir.trim().to_string();
-    let Some(name) = files::sanitize_file_name(&form.file.client_name()) else {
+    let Some(name) = files::sanitize_file_name(form.file.client_name()) else {
         invalid!(dir => "Nama file tidak valid.");
     };
     let dest = files::join(&dir, &name);

@@ -1,11 +1,11 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::services::{services, system, virtualmin};
+use crate::services::{service_control, system, virtualmin};
 
 pub async fn show(session: Session) -> Page {
     let (service_list, domains, metrics, processes, network, disks, logins, versions, updates, packages) = tokio::join!(
-        services::statuses(),
+        service_control::statuses(),
         virtualmin::domains(),
         system::metrics(),
         system::processes(),

@@ -12,9 +12,7 @@ pub const FILES: [(&str, &str); 8] = [
     ("nginx-error", "Nginx error"),
 ];
 
-pub const PRIORITIES: [&str; 8] = [
-    "emerg", "alert", "crit", "err", "warning", "notice", "info", "debug",
-];
+pub const PRIORITIES: [&str; 8] = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
 
 #[derive(Serialize)]
 pub struct LogFile {

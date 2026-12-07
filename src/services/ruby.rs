@@ -71,7 +71,12 @@ pub async fn list() -> Vec<Gem> {
         }
     }
 
-    gems.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| b.version.cmp(&a.version)));
+    gems.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| b.version.cmp(&a.version))
+    });
     gems
 }
 
@@ -91,10 +96,11 @@ pub async fn start_install(name: &str, version: Option<&str>) -> bool {
     if !valid_name(name) {
         return false;
     }
-    if let Some(version) = version {
-        if !version.is_empty() && !valid_version(version) {
-            return false;
-        }
+    if let Some(version) = version
+        && !version.is_empty()
+        && !valid_version(version)
+    {
+        return false;
     }
     start("install", name, version.unwrap_or("")).await
 }

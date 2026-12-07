@@ -77,10 +77,10 @@ pub async fn pci_devices() -> Vec<PciDevice> {
     for line in text.lines() {
         if line.starts_with('\t') || line.starts_with(' ') {
             let trimmed = line.trim();
-            if let Some(driver) = trimmed.strip_prefix("Kernel driver in use:") {
-                if let Some(device) = devices.last_mut() {
-                    device.driver = driver.trim().to_string();
-                }
+            if let Some(driver) = trimmed.strip_prefix("Kernel driver in use:")
+                && let Some(device) = devices.last_mut()
+            {
+                device.driver = driver.trim().to_string();
             }
             continue;
         }
@@ -134,11 +134,7 @@ pub async fn usb_devices() -> Vec<UsbDevice> {
 
 pub async fn storage_devices() -> Vec<StorageDevice> {
     let output = Command::new("lsblk")
-        .args([
-            "-J",
-            "-o",
-            "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,MOUNTPOINTS",
-        ])
+        .args(["-J", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,MOUNTPOINTS"])
         .output()
         .await;
 
@@ -158,13 +154,7 @@ pub async fn storage_devices() -> Vec<StorageDevice> {
 }
 
 fn parse_storage(value: &serde_json::Value) -> Option<StorageDevice> {
-    let text = |key: &str| -> String {
-        value
-            .get(key)
-            .and_then(|v| v.as_str())
-            .unwrap_or_default()
-            .to_string()
-    };
+    let text = |key: &str| -> String { value.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string() };
     let mountpoint = value
         .get("mountpoints")
         .and_then(|v| v.as_array())
@@ -211,20 +201,20 @@ pub async fn processors() -> Vec<KeyValue> {
         Err(_) => String::new(),
     };
 
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
-        if let Some(fields) = value.get("lscpu").and_then(|v| v.as_array()) {
-            let entries: Vec<KeyValue> = fields
-                .iter()
-                .filter_map(|field| {
-                    Some(KeyValue {
-                        key: field.get("field")?.as_str()?.trim_end_matches(':').to_string(),
-                        value: field.get("data")?.as_str().unwrap_or_default().to_string(),
-                    })
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+        && let Some(fields) = value.get("lscpu").and_then(|v| v.as_array())
+    {
+        let entries: Vec<KeyValue> = fields
+            .iter()
+            .filter_map(|field| {
+                Some(KeyValue {
+                    key: field.get("field")?.as_str()?.trim_end_matches(':').to_string(),
+                    value: field.get("data")?.as_str().unwrap_or_default().to_string(),
                 })
-                .collect();
-            if !entries.is_empty() {
-                return entries;
-            }
+            })
+            .collect();
+        if !entries.is_empty() {
+            return entries;
         }
     }
 

@@ -86,9 +86,7 @@ async function submit() {
 
     busy.value = true;
     try {
-        const tokenEntry = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
 
         const response = await fetch('/terminal/run', {
@@ -162,7 +160,9 @@ onMounted(() => {
     <AppLayout :user="props.user" :hostname="props.hostname" title="Terminal" subtitle="Sistem">
         <GlassCard title="Terminal">
             <template #actions>
-                <span class="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[11px] text-amber-200">
+                <span
+                    class="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[11px] text-amber-200"
+                >
                     root · terekam di audit log
                 </span>
             </template>
@@ -175,7 +175,13 @@ onMounted(() => {
                 <p
                     v-for="line in lines"
                     :key="line.id"
-                    :class="line.kind === 'command' ? 'text-emerald-300' : line.kind === 'error' ? 'text-rose-300' : 'text-white/70'"
+                    :class="
+                        line.kind === 'command'
+                            ? 'text-emerald-300'
+                            : line.kind === 'error'
+                              ? 'text-rose-300'
+                              : 'text-white/70'
+                    "
                 >
                     {{ line.text || ' ' }}
                 </p>

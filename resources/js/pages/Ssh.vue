@@ -119,7 +119,6 @@ function openClientFile(path: string) {
     selectFile(path);
 }
 
-
 const values = reactive<Record<string, string>>({});
 
 for (const def of props.schema) {
@@ -199,9 +198,7 @@ async function generateKey() {
     generating.value = true;
 
     try {
-        const tokenEntry = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
 
         const response = await fetch('/ssh/keys/generate', {
@@ -369,12 +366,14 @@ function saveConfig() {
             </template>
             <p class="text-xs leading-relaxed text-white/40">
                 Nilai efektif saat ini dibaca dari `sshd -T`. Mengosongkan isian menghapus direktif tersebut dari
-                konfigurasi global (kembali ke default bawaan sshd). Setiap perubahan divalidasi dengan `sshd -t`
-                dan layanan dimuat ulang; perubahan Port me-restart SSH.
+                konfigurasi global (kembali ke default bawaan sshd). Setiap perubahan divalidasi dengan `sshd -t` dan
+                layanan dimuat ulang; perubahan Port me-restart SSH.
             </p>
         </GlassCard>
 
-        <div class="glass-scroll flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1.5 backdrop-blur-2xl">
+        <div
+            class="glass-scroll flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-1.5 backdrop-blur-2xl"
+        >
             <button
                 v-for="tab in TABS"
                 :key="tab.id"
@@ -392,24 +391,46 @@ function saveConfig() {
         </div>
 
         <div class="grid items-start gap-4 xl:grid-cols-2">
-            <GlassCard v-for="section in SECTIONS" v-show="tabForSection(section) === activeTab" :key="section" :title="section">
+            <GlassCard
+                v-for="section in SECTIONS"
+                v-show="tabForSection(section) === activeTab"
+                :key="section"
+                :title="section"
+            >
                 <div class="space-y-4">
-                    <div v-for="def in settingsFor(section)" :key="def.directive" class="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+                    <div
+                        v-for="def in settingsFor(section)"
+                        :key="def.directive"
+                        class="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4"
+                    >
                         <div class="flex flex-wrap items-end justify-between gap-3">
                             <label class="min-w-0 flex-1">
                                 <span class="block text-sm font-medium text-white/80">{{ def.label }}</span>
                                 <span class="mt-0.5 block font-mono text-[11px] text-white/35">
-                                    {{ def.directive }}<span v-if="effective[def.directive.toLowerCase()]"> · efektif: {{ effective[def.directive.toLowerCase()] }}</span>
+                                    {{ def.directive
+                                    }}<span v-if="effective[def.directive.toLowerCase()]">
+                                        · efektif: {{ effective[def.directive.toLowerCase()] }}</span
+                                    >
                                 </span>
-                                <select v-if="def.kind === 'select'" v-model="values[def.directive]" class="glass-input mt-2 font-mono text-xs">
+                                <select
+                                    v-if="def.kind === 'select'"
+                                    v-model="values[def.directive]"
+                                    class="glass-input mt-2 font-mono text-xs"
+                                >
                                     <option value="">(default / hapus baris)</option>
-                                    <option v-for="option in def.options" :key="option" :value="option">{{ option }}</option>
+                                    <option v-for="option in def.options" :key="option" :value="option">
+                                        {{ option }}
+                                    </option>
                                 </select>
                                 <input
                                     v-else
                                     v-model="values[def.directive]"
                                     type="text"
-                                    :placeholder="def.kind === 'number' ? '(kosongkan untuk default)' : '(kosongkan untuk menghapus)'"
+                                    :placeholder="
+                                        def.kind === 'number'
+                                            ? '(kosongkan untuk default)'
+                                            : '(kosongkan untuk menghapus)'
+                                    "
                                     class="glass-input mt-2 font-mono text-xs"
                                 />
                             </label>
@@ -428,8 +449,8 @@ function saveConfig() {
 
         <GlassCard v-if="activeTab === 'client'" title="Client Host Options">
             <p class="text-xs leading-relaxed text-white/40">
-                Opsi klien berikut adalah file konfigurasi klien global. Pilih file untuk membuka editornya di tab
-                Edit Config Files, ubah isinya, lalu uji dengan tombol Tes konfigurasi sebelum menyimpan.
+                Opsi klien berikut adalah file konfigurasi klien global. Pilih file untuk membuka editornya di tab Edit
+                Config Files, ubah isinya, lalu uji dengan tombol Tes konfigurasi sebelum menyimpan.
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
                 <button
@@ -442,7 +463,9 @@ function saveConfig() {
                     <span class="block text-xs font-medium text-white/80">{{ file.label }}</span>
                     <span class="block font-mono text-[11px] text-white/35">{{ file.path }}</span>
                 </button>
-                <p v-if="clientFiles.length === 0" class="text-xs text-white/30">Tidak ada file konfigurasi klien yang ditemukan.</p>
+                <p v-if="clientFiles.length === 0" class="text-xs text-white/30">
+                    Tidak ada file konfigurasi klien yang ditemukan.
+                </p>
             </div>
         </GlassCard>
 
@@ -486,7 +509,9 @@ function saveConfig() {
                             <td class="px-2 py-2.5 text-white/40">{{ key.line }}</td>
                             <td class="px-2 py-2.5 text-white/70">{{ key.fingerprint || '—' }}</td>
                             <td class="px-2 py-2.5 text-white/60">{{ key.kind || '—' }}</td>
-                            <td class="max-w-56 truncate px-2 py-2.5 text-white/50" :title="key.comment">{{ key.comment || '—' }}</td>
+                            <td class="max-w-56 truncate px-2 py-2.5 text-white/50" :title="key.comment">
+                                {{ key.comment || '—' }}
+                            </td>
                             <td class="px-2 py-2.5 text-right">
                                 <button
                                     type="button"
@@ -507,8 +532,16 @@ function saveConfig() {
             </div>
 
             <form class="mt-4 space-y-3 border-t border-white/10 pt-4" @submit.prevent="submitAddKey">
-                <label class="block text-xs font-medium uppercase tracking-wider text-white/50">Tambah kunci publik</label>
-                <textarea v-model="keyForm.key" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA... komentar" class="glass-editor resize-y" />
+                <label class="block text-xs font-medium uppercase tracking-wider text-white/50"
+                    >Tambah kunci publik</label
+                >
+                <textarea
+                    v-model="keyForm.key"
+                    rows="3"
+                    spellcheck="false"
+                    placeholder="ssh-ed25519 AAAA... komentar"
+                    class="glass-editor resize-y"
+                />
                 <p v-if="keyForm.errors.key" class="text-xs text-rose-300">{{ keyForm.errors.key }}</p>
                 <button
                     type="submit"
@@ -540,7 +573,9 @@ function saveConfig() {
                             <td class="px-2 py-2.5 text-white/80">{{ hostKey.name }}</td>
                             <td class="px-2 py-2.5 text-white/60">{{ hostKey.kind }}</td>
                             <td class="px-2 py-2.5 text-white/60">{{ hostKey.bits }}</td>
-                            <td class="max-w-72 truncate px-2 py-2.5 text-white/50" :title="hostKey.fingerprint">{{ hostKey.fingerprint }}</td>
+                            <td class="max-w-72 truncate px-2 py-2.5 text-white/50" :title="hostKey.fingerprint">
+                                {{ hostKey.fingerprint }}
+                            </td>
                             <td class="px-2 py-2.5">
                                 <div class="flex justify-end gap-1.5">
                                     <button
@@ -567,9 +602,14 @@ function saveConfig() {
                 </table>
             </div>
 
-            <form class="mt-4 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4" @submit.prevent="hostGenerateConfirm = true">
+            <form
+                class="mt-4 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4"
+                @submit.prevent="hostGenerateConfirm = true"
+            >
                 <label class="block">
-                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Jenis kunci baru</span>
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                        >Jenis kunci baru</span
+                    >
                     <select v-model="hostKind" class="glass-input w-44 font-mono text-xs">
                         <option value="ed25519">ed25519</option>
                         <option value="ecdsa">ecdsa</option>
@@ -599,7 +639,9 @@ function saveConfig() {
             />
             <textarea v-model="content" rows="20" spellcheck="false" class="glass-editor resize-y" />
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <p class="text-xs text-white/30">File server divalidasi `sshd -t`, file klien dengan `ssh -G` sebelum disimpan.</p>
+                <p class="text-xs text-white/30">
+                    File server divalidasi `sshd -t`, file klien dengan `ssh -G` sebelum disimpan.
+                </p>
                 <div class="flex shrink-0 gap-2">
                     <button
                         type="button"
@@ -629,13 +671,22 @@ function saveConfig() {
                 <h2 class="text-lg font-semibold">Terapkan pengaturan?</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
                     <span class="font-mono text-white/80">{{ confirmSetting.directive }}</span> =
-                    <span class="font-mono text-white/80">{{ values[confirmSetting.directive] || '(dihapus dari konfigurasi)' }}</span>
+                    <span class="font-mono text-white/80">{{
+                        values[confirmSetting.directive] || '(dihapus dari konfigurasi)'
+                    }}</span>
                 </p>
                 <p v-if="confirmSetting.directive === 'Port'" class="mt-2 text-sm leading-relaxed text-amber-200/80">
-                    Perubahan Port me-restart SSH — pastikan port baru dapat dijangkau dari sisi kamu agar tidak terkunci keluar.
+                    Perubahan Port me-restart SSH — pastikan port baru dapat dijangkau dari sisi kamu agar tidak
+                    terkunci keluar.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmSetting = null">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmSetting = null"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="settingBusy"
@@ -658,12 +709,34 @@ function saveConfig() {
                 <p class="mt-2 text-sm leading-relaxed text-amber-200/80">
                     Simpan kunci privat sekarang dengan aman — kunci ini tidak akan ditampilkan lagi.
                 </p>
-                <label class="mt-4 block text-xs font-medium uppercase tracking-wider text-white/50">Kunci privat (id_ed25519)</label>
-                <textarea :value="generated.private_key" rows="6" readonly spellcheck="false" class="glass-editor mt-2 resize-y" />
-                <label class="mt-4 block text-xs font-medium uppercase tracking-wider text-white/50">Kunci publik</label>
-                <textarea :value="generated.public_key" rows="2" readonly spellcheck="false" class="glass-editor mt-2 resize-y" />
+                <label class="mt-4 block text-xs font-medium uppercase tracking-wider text-white/50"
+                    >Kunci privat (id_ed25519)</label
+                >
+                <textarea
+                    :value="generated.private_key"
+                    rows="6"
+                    readonly
+                    spellcheck="false"
+                    class="glass-editor mt-2 resize-y"
+                />
+                <label class="mt-4 block text-xs font-medium uppercase tracking-wider text-white/50"
+                    >Kunci publik</label
+                >
+                <textarea
+                    :value="generated.public_key"
+                    rows="2"
+                    readonly
+                    spellcheck="false"
+                    class="glass-editor mt-2 resize-y"
+                />
                 <div class="mt-5 flex flex-wrap justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="generated = null">Tutup</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="generated = null"
+                    >
+                        Tutup
+                    </button>
                     <button
                         type="button"
                         class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
@@ -687,8 +760,20 @@ function saveConfig() {
                     yang memakai kunci ini tidak akan bisa login lagi.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="deleteKeyLine = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitDeleteKey">Hapus kunci</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="deleteKeyLine = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitDeleteKey"
+                    >
+                        Hapus kunci
+                    </button>
                 </div>
             </section>
         </div>
@@ -700,11 +785,27 @@ function saveConfig() {
         >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Hapus kunci host?</h2>
-                <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">{{ hostDeleteTarget.name }}</p>
-                <p class="mt-2 text-sm leading-relaxed text-white/50">Kunci terakhir tidak dapat dihapus. Restart SSH setelah ini agar perubahan berlaku.</p>
+                <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">
+                    {{ hostDeleteTarget.name }}
+                </p>
+                <p class="mt-2 text-sm leading-relaxed text-white/50">
+                    Kunci terakhir tidak dapat dihapus. Restart SSH setelah ini agar perubahan berlaku.
+                </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="hostDeleteTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110" @click="submitHostDelete">Hapus kunci</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="hostDeleteTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
+                        @click="submitHostDelete"
+                    >
+                        Hapus kunci
+                    </button>
                 </div>
             </section>
         </div>
@@ -716,14 +817,28 @@ function saveConfig() {
         >
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Rotate kunci host?</h2>
-                <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">{{ hostRotateTarget.name }}</p>
+                <p class="mt-2 break-all font-mono text-xs leading-relaxed text-white/60">
+                    {{ hostRotateTarget.name }}
+                </p>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Kunci lama disimpan sebagai cadangan bertanda waktu. Semua klien akan melihat peringatan kunci
-                    host berubah dan harus memperbarui known_hosts mereka.
+                    Kunci lama disimpan sebagai cadangan bertanda waktu. Semua klien akan melihat peringatan kunci host
+                    berubah dan harus memperbarui known_hosts mereka.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="hostRotateTarget = null">Batal</button>
-                    <button type="button" class="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:brightness-110" @click="submitHostRotate">Rotate kunci</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="hostRotateTarget = null"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:brightness-110"
+                        @click="submitHostRotate"
+                    >
+                        Rotate kunci
+                    </button>
                 </div>
             </section>
         </div>
@@ -736,12 +851,25 @@ function saveConfig() {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Generate kunci host {{ hostKind }}?</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
-                    Kunci baru dibuat di <span class="font-mono text-white/80">/etc/ssh/ssh_host_{{ hostKind }}_key</span>.
-                    Restart SSH agar terpakai.
+                    Kunci baru dibuat di
+                    <span class="font-mono text-white/80">/etc/ssh/ssh_host_{{ hostKind }}_key</span>. Restart SSH agar
+                    terpakai.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="hostGenerateConfirm = false">Batal</button>
-                    <button type="button" class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110" @click="submitHostGenerate">Generate kunci</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="hostGenerateConfirm = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="submitHostGenerate"
+                    >
+                        Generate kunci
+                    </button>
                 </div>
             </section>
         </div>
@@ -758,7 +886,13 @@ function saveConfig() {
                     File divalidasi sebelum disimpan; bila gagal, perubahan dibatalkan otomatis.
                 </p>
                 <div class="mt-5 flex justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="confirmSave = false">Batal</button>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmSave = false"
+                    >
+                        Batal
+                    </button>
                     <button
                         type="button"
                         :disabled="saving"

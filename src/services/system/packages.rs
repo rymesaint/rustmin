@@ -68,10 +68,10 @@ pub async fn package_updates() -> UpdateSummary {
 }
 
 pub async fn upgradable_packages() -> Vec<Package> {
-    if let Ok(cache) = PACKAGES.lock() {
-        if let Some(packages) = cache.get(UPDATE_TTL) {
-            return packages;
-        }
+    if let Ok(cache) = PACKAGES.lock()
+        && let Some(packages) = cache.get(UPDATE_TTL)
+    {
+        return packages;
     }
 
     let packages = fetch_upgradable().await;
@@ -128,10 +128,10 @@ fn parse_package_line(line: &str) -> Option<Package> {
 }
 
 pub async fn software_versions() -> Vec<Version> {
-    if let Ok(cache) = VERSIONS.lock() {
-        if let Some(versions) = cache.get(VERSION_TTL) {
-            return versions;
-        }
+    if let Ok(cache) = VERSIONS.lock()
+        && let Some(versions) = cache.get(VERSION_TTL)
+    {
+        return versions;
     }
 
     let versions = fetch_versions().await;
@@ -231,10 +231,7 @@ fn parse_source_file(path: &PathBuf) -> Vec<Repository> {
             let enabled = line.starts_with("deb ");
             let text = line.trim_start_matches('#').trim().to_string();
 
-            Repository {
-                line: text,
-                enabled,
-            }
+            Repository { line: text, enabled }
         })
         .collect()
 }
@@ -352,7 +349,11 @@ pub async fn update_schedule(update_lists: Option<bool>, unattended: Option<bool
     let mut upgrades_changed = false;
 
     if let Some(value) = update_lists {
-        periodic = upsert_setting(&periodic, "APT::Periodic::Update-Package-Lists", if value { "1" } else { "0" });
+        periodic = upsert_setting(
+            &periodic,
+            "APT::Periodic::Update-Package-Lists",
+            if value { "1" } else { "0" },
+        );
         periodic_changed = true;
     }
 
@@ -362,7 +363,11 @@ pub async fn update_schedule(update_lists: Option<bool>, unattended: Option<bool
     }
 
     if let Some(value) = unattended {
-        upgrades = upsert_setting(&upgrades, "APT::Periodic::Unattended-Upgrade", if value { "1" } else { "0" });
+        upgrades = upsert_setting(
+            &upgrades,
+            "APT::Periodic::Unattended-Upgrade",
+            if value { "1" } else { "0" },
+        );
         upgrades_changed = true;
     }
 
@@ -484,7 +489,10 @@ pub async fn upgrade_packages(names: &[String]) -> bool {
 
     match cmd.spawn() {
         Ok(child) => {
-            let _ = std::fs::write("/opt/rustmin/apt/upgrade.pid", child.id().map(|id| id.to_string()).unwrap_or_default());
+            let _ = std::fs::write(
+                "/opt/rustmin/apt/upgrade.pid",
+                child.id().map(|id| id.to_string()).unwrap_or_default(),
+            );
             true
         }
         Err(_) => false,

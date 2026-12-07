@@ -120,7 +120,6 @@ function cpuClass(value: string): string {
     <Head title="Running Processes" />
 
     <AppLayout :user="props.user" :hostname="props.hostname" title="Running Processes" subtitle="Proses">
-
         <GlassCard title="Proses berjalan">
             <template #actions>
                 <span class="text-xs text-white/30">{{ sorted.length }} proses</span>
@@ -196,7 +195,9 @@ function cpuClass(value: string): string {
                             </td>
                         </tr>
                         <tr v-if="sorted.length === 0">
-                            <td colspan="7" class="px-2 py-6 text-center text-white/30">Tidak ada proses yang cocok.</td>
+                            <td colspan="7" class="px-2 py-6 text-center text-white/30">
+                                Tidak ada proses yang cocok.
+                            </td>
                         </tr>
                     </tbody>
                 </table>

@@ -32,9 +32,9 @@ pub fn valid_clients(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 512
         && !value.contains('\n')
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*' | '@' | ',' | '!' | '+' | ' '))
+        && value.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*' | '@' | ',' | '!' | '+' | ' ')
+        })
 }
 
 pub fn valid_content(content: &str) -> bool {
@@ -44,9 +44,7 @@ pub fn valid_content(content: &str) -> bool {
             return true;
         }
         match line.split_once(':') {
-            Some((daemon, clients)) => {
-                valid_daemon(daemon.trim()) && valid_clients(clients.trim())
-            }
+            Some((daemon, clients)) => valid_daemon(daemon.trim()) && valid_clients(clients.trim()),
             None => false,
         }
     })

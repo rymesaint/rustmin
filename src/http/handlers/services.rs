@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 
-use crate::services::{services, system};
+use crate::services::{service_control, system};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -38,7 +38,7 @@ pub async fn show(session: Session) -> Page {
         props! {
             user => session.get::<String>("webmin_user").unwrap_or_default(),
             hostname => system::hostname(),
-            services => services::statuses().await,
+            services => service_control::statuses().await,
         },
     )
 }
@@ -48,11 +48,11 @@ pub async fn control(
     Params(service): Params<String>,
     Valid(form): Valid<Control>,
 ) -> laravel::Result<Redirect> {
-    if !services::allowed(&service) {
+    if !service_control::allowed(&service) {
         invalid!(action => "Layanan tersebut tidak dapat dikontrol dari panel.");
     }
 
-    let ok = services::control(&service, form.action.as_str()).await;
+    let ok = service_control::control(&service, form.action.as_str()).await;
 
     let user = session.get::<String>("webmin_user").unwrap_or_default();
     tracing::info!(
@@ -64,10 +64,7 @@ pub async fn control(
     );
 
     match ok {
-        true => Ok(Redirect::back().with(
-            "status",
-            format!("{} {} berhasil.", form.action.as_str(), service),
-        )),
+        true => Ok(Redirect::back().with("status", format!("{} {} berhasil.", form.action.as_str(), service))),
         false => invalid!(action => "Perintah gagal dijalankan. Cek log server."),
     }
 }

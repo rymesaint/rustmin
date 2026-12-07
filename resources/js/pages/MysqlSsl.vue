@@ -31,7 +31,10 @@ defineProps<Props>();
             <dl class="grid gap-3 text-sm sm:grid-cols-2">
                 <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                     <dt class="text-[11px] uppercase tracking-wider text-white/35">Status SSL</dt>
-                    <dd class="mt-2 font-mono text-sm font-semibold" :class="ssl.have_ssl === 'YES' ? 'text-emerald-300' : 'text-amber-300'">
+                    <dd
+                        class="mt-2 font-mono text-sm font-semibold"
+                        :class="ssl.have_ssl === 'YES' ? 'text-emerald-300' : 'text-amber-300'"
+                    >
                         {{ ssl.have_ssl || '—' }}
                     </dd>
                 </div>

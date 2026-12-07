@@ -11,7 +11,22 @@ const KEY_PASSWORD_MIN: &str = "password_min_length";
 const KEY_REQUIRE_CURRENT: &str = "require_current_password";
 const KEY_REQUIRE_2FA: &str = "require_2fa";
 
-const VHOST: &str = "/etc/nginx/sites-available/server.rumahmode.co.id.conf";
+fn vhost_path() -> String {
+    let app_url = std::env::var("APP_URL").unwrap_or_default();
+    let host = app_url
+        .split("://")
+        .nth(1)
+        .unwrap_or(&app_url)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .trim();
+    let host = if host.is_empty() { "panel.example.com" } else { host };
+    format!("/etc/nginx/sites-available/{host}.conf")
+}
 
 pub async fn get(key: &str) -> Option<String> {
     PanelSetting::first_where(PanelSetting::key.eq(key))
@@ -27,11 +42,7 @@ pub async fn set(key: &str, value: &str) -> laravel::Result<()> {
             laravel::model::update!(setting { value: value }).await?;
         }
         None => {
-            laravel::model::create!(PanelSetting {
-                key: key,
-                value: value,
-            })
-            .await?;
+            laravel::model::create!(PanelSetting { key: key, value: value }).await?;
         }
     }
 
@@ -219,7 +230,7 @@ pub struct VhostInfo {
 }
 
 pub async fn vhost_info() -> VhostInfo {
-    let content = std::fs::read_to_string(VHOST).unwrap_or_default();
+    let content = std::fs::read_to_string(vhost_path()).unwrap_or_default();
 
     let extract = |prefix: &str| {
         content

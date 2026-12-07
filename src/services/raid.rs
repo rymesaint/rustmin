@@ -44,7 +44,10 @@ pub fn array_path(name: &str) -> Option<String> {
 }
 
 pub fn valid_level(level: &str) -> bool {
-    matches!(level, "raid0" | "raid1" | "raid4" | "raid5" | "raid6" | "raid10" | "linear")
+    matches!(
+        level,
+        "raid0" | "raid1" | "raid4" | "raid5" | "raid6" | "raid10" | "linear"
+    )
 }
 
 pub fn min_devices(level: &str) -> usize {
@@ -96,12 +99,12 @@ pub fn arrays() -> Vec<RaidArray> {
                 continue;
             }
         }
-        if line.starts_with(' ') || line.starts_with('\t') {
-            if let Some(array) = result.last_mut() {
-                let trimmed = line.trim();
-                if !trimmed.is_empty() {
-                    array.detail_lines.push(trimmed.to_string());
-                }
+        if (line.starts_with(' ') || line.starts_with('\t'))
+            && let Some(array) = result.last_mut()
+        {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                array.detail_lines.push(trimmed.to_string());
             }
         }
     }
@@ -184,7 +187,10 @@ async fn run(args: &[&str]) -> (bool, String) {
         .await;
 
     match output {
-        Ok(output) => (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
         Err(_) => (false, String::new()),
     }
 }

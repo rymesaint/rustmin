@@ -4,7 +4,7 @@ This is a full-stack Laravel for Rust application with an Inertia + Vue 3 + Type
 
 ## Production Safety
 
-This project runs on a live production server (`rumod.rumahmode.co.id`) that also hosts Webmin/Virtualmin, nginx, MariaDB, PostgreSQL, mail, and customer domains.
+This project runs on a live production server (the production server) that also hosts Webmin/Virtualmin, nginx, MariaDB, PostgreSQL, mail, and customer domains.
 
 - Never run a destructive command without explicit approval from the user for that specific action. Propose the action, wait for a clear "yes", then run it.
 - Destructive includes, but is not limited to: dropping or deleting databases/tables, deleting domains, mailboxes, databases, or native apps via Virtualmin, uninstalling packages or services, deleting files or backups, stopping/disabling existing services, rebinding ports, and changing Webmin/Virtualmin/nginx/mail/DNS configuration. It also covers `DROP`, `TRUNCATE`, `DELETE` without a tight `WHERE`, `rm -rf`, overwriting existing data, `systemctl disable`, and `apt remove`.

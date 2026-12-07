@@ -21,12 +21,11 @@ pub fn invalidate_cache() {
 /// The panel is a reader by default: Webmin/Virtualmin stays the source of
 /// truth. Write actions also go through Virtualmin (see virtual_servers).
 pub async fn domains() -> Domains {
-    if let Ok(cache) = CACHE.lock() {
-        if let Some((at, domains)) = &*cache {
-            if at.elapsed() < CACHE_TTL {
-                return domains.clone();
-            }
-        }
+    if let Ok(cache) = CACHE.lock()
+        && let Some((at, domains)) = &*cache
+        && at.elapsed() < CACHE_TTL
+    {
+        return domains.clone();
     }
 
     let result = match tokio::process::Command::new("sudo")
@@ -49,10 +48,10 @@ pub async fn domains() -> Domains {
         },
     };
 
-    if result.available {
-        if let Ok(mut cache) = CACHE.lock() {
-            *cache = Some((Instant::now(), result.clone()));
-        }
+    if result.available
+        && let Ok(mut cache) = CACHE.lock()
+    {
+        *cache = Some((Instant::now(), result.clone()));
     }
 
     result

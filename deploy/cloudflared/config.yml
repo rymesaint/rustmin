@@ -1,7 +1,7 @@
 # Cloudflare Tunnel untuk panel server.
 #
 # Ganti <TUNNEL-UUID> dengan ID tunnel milikmu, lalu:
-#   cloudflared tunnel route dns <nama-tunnel> server.rumahmode.co.id
+#   cloudflared tunnel route dns <nama-tunnel> panel.example.com
 #
 # Webmin/Virtualmin TIDAK lewat tunnel ini. Ia tetap berjalan di port 8443
 # seperti sekarang, dengan hostname-nya sendiri.
@@ -10,6 +10,6 @@ tunnel: <TUNNEL-UUID>
 credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
 
 ingress:
-  - hostname: server.rumahmode.co.id
-    service: http://127.0.0.1:8444
-  - service: http_status:404
+    - hostname: panel.example.com
+      service: http://127.0.0.1:8444
+    - service: http_status:404
