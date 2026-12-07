@@ -560,8 +560,10 @@ function capitalize(value: string): string {
         <GlassCard v-if="isWebserver" title="Konversi Webserver (Apache / Nginx / Caddy)">
             <p class="text-sm leading-relaxed text-white/50">
                 Konversi otomatis antar-format untuk server name, port/listen, document root, index, reverse proxy,
-                soket PHP-FPM, redirect sederhana, <span class="font-mono text-white/70">try_files</span>, access log,
-                dan sertifikat SSL. Direktif kompleks (RewriteRule, location regex, dan sebagainya) ditandai
+                soket PHP-FPM, redirect sederhana, <span class="font-mono text-white/70">try_files</span>, header
+                respons (termasuk blok CORS preflight <span class="font-mono text-white/70">OPTIONS</span> →
+                <span class="font-mono text-white/70">204</span>), access log, dan sertifikat SSL. Direktif kompleks
+                (RewriteRule, location regex, dan sebagainya) ditandai
                 <span class="font-mono text-white/70"># NOTE(RustMin)</span> pada hasil dan daftar catatan parser —
                 periksa manual sebelum menerapkan.
             </p>

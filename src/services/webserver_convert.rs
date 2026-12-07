@@ -16,6 +16,13 @@ struct Site {
     access_log: Option<String>,
     ssl_cert: Option<String>,
     ssl_key: Option<String>,
+    // Header respons tanpa syarat: (nama, nilai, always)
+    headers: Vec<(String, String, bool)>,
+    // Header khusus blok CORS preflight OPTIONS, mis. blok if Nginx.
+    cors_headers: Vec<(String, String, bool)>,
+    cors_status: Option<u16>,
+    // Definisi named matcher Caddy (@nama -> isi), hanya untuk parsing.
+    matchers: Vec<(String, String)>,
     notes: Vec<String>,
 }
 
@@ -144,6 +151,49 @@ fn find_sites(statements: Vec<Stmt>) -> Vec<Stmt> {
     servers
 }
 
+fn parse_add_header_tokens(tokens: &[String]) -> Option<(String, String, bool)> {
+    if tokens.len() < 3 || tokens[0] != "add_header" {
+        return None;
+    }
+    let always = tokens.last().map(|t| t == "always").unwrap_or(false);
+    let value_end = if always { tokens.len() - 1 } else { tokens.len() };
+    if value_end < 3 {
+        return None;
+    }
+    Some((tokens[1].clone(), tokens[2..value_end].join(" "), always))
+}
+
+fn is_options_if(header: &str) -> bool {
+    let header = header.trim();
+    header.starts_with("if") && header.contains("$request_method") && header.to_uppercase().contains("OPTIONS")
+}
+
+/// Parse isi blok `if ($request_method = 'OPTIONS') { ... }` di Nginx:
+/// kumpulkan add_header menjadi header CORS dan status return.
+fn parse_nginx_cors_block(body: &str, site: &mut Site) {
+    for stmt in parse_statements(body) {
+        let tokens = split_tokens(&stmt.header);
+        match tokens.first().map(|t| t.as_str()) {
+            Some("add_header") => {
+                if let Some(header) = parse_add_header_tokens(&tokens) {
+                    site.cors_headers.push(header);
+                }
+            }
+            Some("return") if tokens.len() >= 2 => {
+                if let Ok(status) = tokens[1].parse::<u16>() {
+                    site.cors_status = Some(status);
+                }
+            }
+            _ => {
+                site.notes.push("direktif di blok if OPTIONS dilewati".to_string());
+            }
+        }
+    }
+    if site.cors_status.is_none() && !site.cors_headers.is_empty() {
+        site.cors_status = Some(204);
+    }
+}
+
 fn parse_nginx(content: &str) -> Vec<Site> {
     let servers = find_sites(parse_statements(content));
     servers
@@ -177,12 +227,24 @@ fn parse_nginx(content: &str) -> Vec<Site> {
                         "root" => site.root = Some(tokens[1].clone()),
                         "index" => site.index = tokens[1..].to_vec(),
                         "access_log" => site.access_log = Some(tokens[1].clone()),
+                        "add_header" => {
+                            if let Some(header) = parse_add_header_tokens(&tokens) {
+                                site.headers.push(header);
+                            }
+                        }
                         "ssl_certificate" => site.ssl_cert = Some(tokens[1].clone()),
                         "ssl_certificate_key" => site.ssl_key = Some(tokens[1].clone()),
                         "return" if tokens.len() >= 3 && (tokens[1] == "301" || tokens[1] == "302") => {
                             site.redirects.push(("/".to_string(), tokens[2].clone(), true));
                         }
                         _ => {}
+                    }
+                } else if tokens.first().map(|t| t.as_str()) == Some("if") {
+                    let inner = stmt.body.unwrap_or_default();
+                    if is_options_if(&stmt.header) {
+                        parse_nginx_cors_block(&inner, &mut site);
+                    } else {
+                        site.notes.push(format!("blok if dilewati: {}", stmt.header));
                     }
                 } else if tokens.first().map(|t| t.as_str()) == Some("location") {
                     let inner = stmt.body.unwrap_or_default();
@@ -220,6 +282,15 @@ fn parse_nginx(content: &str) -> Vec<Site> {
                             }
                             Some("auth_basic") => {
                                 site.notes.push("autentikasi basic di location dilewati".to_string());
+                            }
+                            Some("add_header") => {
+                                site.notes.push("add_header di location dilewati".to_string());
+                            }
+                            Some("if") if is_options_if(&inner_stmt.header) => {
+                                let inner = inner_stmt.body.as_deref().unwrap_or_default();
+                                parse_nginx_cors_block(inner, &mut site);
+                                site.notes
+                                    .push("blok CORS OPTIONS di location diterapkan ke seluruh situs".to_string());
                             }
                             _ => {}
                         }
@@ -262,6 +333,8 @@ fn parse_apache(content: &str) -> Vec<Site> {
             }
         }
 
+        let mut in_options_if = false;
+
         for raw_line in block.lines() {
             let line = strip_comment(raw_line).trim();
             if line.is_empty() {
@@ -270,6 +343,16 @@ fn parse_apache(content: &str) -> Vec<Site> {
             let tokens = split_tokens(line);
             if tokens.is_empty() {
                 continue;
+            }
+            let lower_line = line.to_lowercase();
+            if lower_line.starts_with("</if") {
+                in_options_if = false;
+            }
+            if tokens[0].eq_ignore_ascii_case("<if")
+                && line.to_uppercase().contains("OPTIONS")
+                && line.contains("REQUEST_METHOD")
+            {
+                in_options_if = true;
             }
             match tokens[0].to_lowercase().as_str() {
                 "servername" if tokens.len() >= 2 => {
@@ -282,6 +365,28 @@ fn parse_apache(content: &str) -> Vec<Site> {
                 "directoryindex" => site.index = tokens[1..].to_vec(),
                 "errorlog" if tokens.len() >= 2 => site.notes.push(format!("error log: {}", tokens[1])),
                 "customlog" if tokens.len() >= 2 => site.access_log = Some(tokens[1].clone()),
+                "header" => {
+                    let mut idx = 1usize;
+                    let mut always = false;
+                    if tokens.get(1).is_some_and(|t| t.eq_ignore_ascii_case("always")) {
+                        always = true;
+                        idx = 2;
+                    }
+                    let action = tokens.get(idx).map(|t| t.to_lowercase()).unwrap_or_default();
+                    if matches!(action.as_str(), "set" | "add" | "append") && tokens.len() > idx + 2 {
+                        let header = (tokens[idx + 1].clone(), tokens[idx + 2..].join(" "), always);
+                        if in_options_if {
+                            if site.cors_status.is_none() {
+                                site.cors_status = Some(204);
+                            }
+                            site.cors_headers.push(header);
+                        } else {
+                            site.headers.push(header);
+                        }
+                    } else if action == "unset" {
+                        site.notes.push(format!("Header unset dilewati: {}", line));
+                    }
+                }
                 "proxypass" if tokens.len() >= 3 => {
                     let (path, url) = (tokens[1].clone(), tokens[2].clone());
                     if url == "!" {
@@ -352,6 +457,11 @@ fn parse_apache(content: &str) -> Vec<Site> {
             }
             if existing.ssl_key.is_none() {
                 existing.ssl_key = site.ssl_key;
+            }
+            existing.headers.extend(site.headers);
+            existing.cors_headers.extend(site.cors_headers);
+            if existing.cors_status.is_none() {
+                existing.cors_status = site.cors_status;
             }
             existing.notes.extend(site.notes);
         } else {
@@ -468,6 +578,19 @@ fn parse_caddy(content: &str) -> Vec<Site> {
     sites
 }
 
+fn is_options_matcher(site: &Site, handle_prefix: &str) -> bool {
+    if !handle_prefix.starts_with('@') {
+        return false;
+    }
+    let lower = handle_prefix.to_lowercase();
+    if lower.contains("option") || lower.contains("preflight") {
+        return true;
+    }
+    site.matchers
+        .iter()
+        .any(|(name, def)| name == handle_prefix && def.to_uppercase().contains("OPTIONS"))
+}
+
 fn parse_caddy_directives(body: &str, handle_prefix: &str, site: &mut Site) {
     let lines: Vec<String> = body.lines().map(str::to_string).collect();
     let mut i = 0usize;
@@ -497,6 +620,9 @@ fn parse_caddy_directives(body: &str, handle_prefix: &str, site: &mut Site) {
                             site.access_log = Some(path.trim_end_matches('}').to_string());
                         }
                     }
+                }
+                Some(name) if name.starts_with('@') => {
+                    site.matchers.push((name.to_string(), inner.clone()));
                 }
                 _ => {}
             }
@@ -536,6 +662,26 @@ fn parse_caddy_directives(body: &str, handle_prefix: &str, site: &mut Site) {
                 };
                 site.redirects.push((from, to, true));
             }
+            "header" if tokens.len() >= 3 => {
+                let header = (tokens[1].clone(), tokens[2..].join(" "), false);
+                if is_options_matcher(site, handle_prefix) {
+                    site.cors_headers.push(header);
+                } else if handle_prefix.is_empty() {
+                    site.headers.push(header);
+                } else {
+                    site.notes.push(format!("header di {handle_prefix} dilewati"));
+                }
+            }
+            "respond" if is_options_matcher(site, handle_prefix) => {
+                if let Some(last) = tokens.last()
+                    && let Ok(status) = last.parse::<u16>()
+                {
+                    site.cors_status = Some(status);
+                }
+                if site.cors_status.is_none() {
+                    site.cors_status = Some(204);
+                }
+            }
             "respond" => site.notes.push("respond dilewati (body/status statis)".to_string()),
             "tls" => site.notes.push("pengaturan tls dilewati".to_string()),
             _ => {}
@@ -561,6 +707,35 @@ fn format_caddy(text: &str) -> String {
         Ok(out) if out.status.success() && !out.stdout.is_empty() => String::from_utf8_lossy(&out.stdout).to_string(),
         _ => text.to_string(),
     }
+}
+
+fn nginx_quote(value: &str) -> String {
+    if value.contains('\'') {
+        format!("\"{value}\"")
+    } else {
+        format!("'{value}'")
+    }
+}
+
+fn caddy_value(value: &str) -> String {
+    if value.is_empty() || value.chars().any(|c| c.is_whitespace() || c == ';') {
+        format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn apache_header_line(name: &str, value: &str, always: bool, indent: &str) -> String {
+    let clean = value.replace('"', "");
+    if always {
+        format!("{indent}Header always set {name} \"{clean}\"\n")
+    } else {
+        format!("{indent}Header set {name} \"{clean}\"\n")
+    }
+}
+
+fn has_cors(site: &Site) -> bool {
+    !site.cors_headers.is_empty() || site.cors_status.is_some()
 }
 
 fn to_caddy(sites: &[Site]) -> String {
@@ -593,6 +768,18 @@ fn to_caddy(sites: &[Site]) -> String {
             out.push_str(&format!("\troot * {root}\n"));
         }
         out.push_str("\tencode gzip\n");
+        for (name, value, _always) in &site.headers {
+            out.push_str(&format!("\theader {name} {}\n", caddy_value(value)));
+        }
+        if has_cors(site) {
+            out.push_str("\n\t@options {\n\t\tmethod OPTIONS\n\t}\n");
+            out.push_str("\thandle @options {\n");
+            for (name, value, _always) in &site.cors_headers {
+                out.push_str(&format!("\t\theader {name} {}\n", caddy_value(value)));
+            }
+            out.push_str(&format!("\t\trespond \"\" {}\n", site.cors_status.unwrap_or(204)));
+            out.push_str("\t}\n");
+        }
         let mut proxies = site.proxies.clone();
         proxies.sort_by_key(|proxy| std::cmp::Reverse(proxy.0.len()));
         for (path, url) in &proxies {
@@ -641,6 +828,26 @@ fn normalize_socket(socket: &str) -> String {
     }
 }
 
+fn nginx_add_header(name: &str, value: &str, always: bool, indent: &str) -> String {
+    if always {
+        format!("{indent}add_header {name} {} always;\n", nginx_quote(value))
+    } else {
+        format!("{indent}add_header {name} {};\n", nginx_quote(value))
+    }
+}
+
+/// Blok CORS untuk di dalam `location` — Nginx melarang add_header di
+/// dalam `if` level server, jadi blok ini tidak boleh di level server.
+fn nginx_cors_block(site: &Site) -> String {
+    let mut out = String::from("\t\tif ($request_method = 'OPTIONS') {\n");
+    for (name, value, always) in &site.cors_headers {
+        out.push_str(&nginx_add_header(name, value, *always, "\t\t\t"));
+    }
+    out.push_str(&format!("\t\t\treturn {};\n", site.cors_status.unwrap_or(204)));
+    out.push_str("\t\t}\n");
+    out
+}
+
 fn to_nginx(sites: &[Site]) -> String {
     let mut out = String::new();
     for site in sites {
@@ -685,6 +892,9 @@ fn to_nginx(sites: &[Site]) -> String {
                 out.push_str(&format!("\tssl_certificate_key {key};\n"));
             }
         }
+        for (name, value, always) in &site.headers {
+            out.push_str(&nginx_add_header(name, value, *always, "\t"));
+        }
         for (path, dest, exact) in &site.redirects {
             if path == "/" {
                 out.push_str(&format!("\treturn 301 {dest};\n"));
@@ -694,21 +904,58 @@ fn to_nginx(sites: &[Site]) -> String {
                 out.push_str(&format!("\tlocation {path} {{ return 301 {dest}; }}\n"));
             }
         }
+        let cors_block = if has_cors(site) {
+            nginx_cors_block(site)
+        } else {
+            String::new()
+        };
+        let mut cors_placed = false;
+
         if let Some(proxy) = &site.whole_proxy {
-            out.push_str(&format!(
-                "\tlocation / {{ proxy_pass {}; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }}\n",
-                proxy_url(proxy.trim_end_matches('/'))
-            ));
+            if cors_block.is_empty() {
+                out.push_str(&format!(
+                    "\tlocation / {{ proxy_pass {}; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }}\n",
+                    proxy_url(proxy.trim_end_matches('/'))
+                ));
+            } else {
+                out.push_str("\tlocation / {\n");
+                out.push_str(&format!(
+                    "\t\tproxy_pass {}; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme;\n",
+                    proxy_url(proxy.trim_end_matches('/'))
+                ));
+                out.push_str(&cors_block);
+                out.push_str("\t}\n");
+                cors_placed = true;
+            }
         } else if site.root.is_some() {
             let try_files = site.try_files.clone().unwrap_or_else(|| "$uri $uri/ =404".to_string());
-            out.push_str(&format!("\tlocation / {{ try_files {try_files}; }}\n"));
+            if cors_block.is_empty() {
+                out.push_str(&format!("\tlocation / {{ try_files {try_files}; }}\n"));
+            } else {
+                out.push_str("\tlocation / {\n");
+                out.push_str(&format!("\t\ttry_files {try_files};\n"));
+                out.push_str(&cors_block);
+                out.push_str("\t}\n");
+                cors_placed = true;
+            }
         }
-        for (path, url) in &site.proxies {
-            out.push_str(&format!(
-                "\tlocation {} {{ proxy_pass {}; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; }}\n",
-                path.trim_end_matches('/'),
-                proxy_url(url.trim_end_matches('/'))
-            ));
+        for (index, (path, url)) in site.proxies.iter().enumerate() {
+            if has_cors(site) && !cors_placed && index == 0 {
+                out.push_str(&format!("\tlocation {} {{\n", path.trim_end_matches('/')));
+                out.push_str(&format!(
+                    "\t\tproxy_pass {}; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr;\n",
+                    proxy_url(url.trim_end_matches('/'))
+                ));
+                out.push_str(&cors_block);
+                out.push_str("\t}\n");
+                cors_placed = true;
+            } else {
+                out.push_str(&format!(
+                    "\tlocation {} {{ proxy_pass {}; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; }}\n",
+                    path.trim_end_matches('/'),
+                    proxy_url(url.trim_end_matches('/'))
+                ));
+            }
         }
         if let Some(socket) = &site.php_socket {
             let normalized = normalize_socket(socket);
@@ -717,10 +964,26 @@ fn to_nginx(sites: &[Site]) -> String {
             } else {
                 normalized
             };
-            out.push_str(&format!(
-                "\tlocation ~ \\.php(/|$) {{ try_files $uri =404; fastcgi_pass {}; include fastcgi_params; fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name; }}\n",
-                target
-            ));
+            if has_cors(site) && !cors_placed {
+                out.push_str("\tlocation ~ \\.php(/|$) {\n");
+                out.push_str(&format!(
+                    "\t\ttry_files $uri =404; fastcgi_pass {}; include fastcgi_params; fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n",
+                    target
+                ));
+                out.push_str(&cors_block);
+                out.push_str("\t}\n");
+                cors_placed = true;
+            } else {
+                out.push_str(&format!(
+                    "\tlocation ~ \\.php(/|$) {{ try_files $uri =404; fastcgi_pass {}; include fastcgi_params; fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name; }}\n",
+                    target
+                ));
+            }
+        }
+        if has_cors(site) && !cors_placed {
+            out.push_str("\tlocation / {\n");
+            out.push_str(&cors_block);
+            out.push_str("\t}\n");
         }
         out.push_str("}\n\n");
     }
@@ -759,6 +1022,21 @@ fn to_apache(sites: &[Site]) -> String {
                 if let Some(key) = &site.ssl_key {
                     out.push_str(&format!("    SSLCertificateKeyFile {}\n", key));
                 }
+            }
+            for (name, value, always) in &site.headers {
+                out.push_str(&apache_header_line(name, value, *always, "    "));
+            }
+            if has_cors(site) {
+                out.push_str("    <If \"%{REQUEST_METHOD} == 'OPTIONS'\">\n");
+                for (name, value, always) in &site.cors_headers {
+                    out.push_str(&apache_header_line(name, value, *always, "        "));
+                }
+                out.push_str("    </If>\n");
+                out.push_str("    RewriteCond %{REQUEST_METHOD} OPTIONS\n");
+                out.push_str(&format!(
+                    "    RewriteRule .* - [R={},L]\n",
+                    site.cors_status.unwrap_or(204)
+                ));
             }
             for (path, dest, _exact) in &site.redirects {
                 out.push_str(&format!("    Redirect 301 {} {}\n", path, dest));
@@ -919,6 +1197,71 @@ mod tests {
         assert!(out.contains("two.example.com"), "{out}");
         assert!(out.contains("root * /var/www/one"), "{out}");
         assert!(out.contains("root * /var/www/two"), "{out}");
+    }
+
+    const NGINX_CORS_SAMPLE: &str = "server {\n listen 80;\n server_name example.com;\n root /var/www/example;\n add_header X-Frame-Options 'DENY' always;\n if ($request_method = 'OPTIONS') {\n add_header 'Access-Control-Allow-Origin' 'https://rumahmode.co.id' always;\n add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, OPTIONS' always;\n add_header 'Access-Control-Allow-Headers' 'DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization' always;\n add_header 'Access-Control-Max-Age' 1728000;\n add_header 'Content-Type' 'text/plain; charset=utf-8';\n add_header 'Content-Length' 0;\n return 204;\n }\n location / { try_files $uri $uri/ =404; }\n}\n";
+
+    #[test]
+    fn nginx_cors_preflight_to_caddy_and_apache() {
+        let caddy = convert("nginx", "caddy", NGINX_CORS_SAMPLE).expect("converts");
+        assert!(caddy.contains("@options"), "{caddy}");
+        assert!(caddy.contains("method OPTIONS"), "{caddy}");
+        assert!(
+            caddy.contains("header Access-Control-Allow-Origin https://rumahmode.co.id"),
+            "{caddy}"
+        );
+        assert!(
+            caddy.contains("header Access-Control-Allow-Methods \"GET, POST, PUT, DELETE, OPTIONS\""),
+            "{caddy}"
+        );
+        assert!(caddy.contains("header X-Frame-Options DENY"), "{caddy}");
+        assert!(caddy.contains("respond \"\" 204"), "{caddy}");
+
+        let apache = convert("nginx", "apache", NGINX_CORS_SAMPLE).expect("converts");
+        assert!(apache.contains("<If \"%{REQUEST_METHOD} == 'OPTIONS'\">"), "{apache}");
+        assert!(
+            apache.contains("Header always set Access-Control-Allow-Origin \"https://rumahmode.co.id\""),
+            "{apache}"
+        );
+        assert!(
+            apache.contains("Header set Access-Control-Max-Age \"1728000\""),
+            "{apache}"
+        );
+        assert!(
+            apache.contains("Header always set X-Frame-Options \"DENY\""),
+            "{apache}"
+        );
+        assert!(apache.contains("RewriteRule .* - [R=204,L]"), "{apache}");
+    }
+
+    #[test]
+    fn caddy_and_apache_cors_preflight_to_nginx() {
+        let caddy_sample = "example.com {\n root * /var/www/example\n header X-Frame-Options DENY\n @options {\n method OPTIONS\n }\n handle @options {\n header Access-Control-Allow-Origin https://rumahmode.co.id\n header Access-Control-Allow-Methods \"GET, POST, OPTIONS\"\n respond \"\" 204\n }\n file_server\n}\n";
+        let nginx = convert("caddy", "nginx", caddy_sample).expect("converts");
+        assert!(nginx.contains("if ($request_method = 'OPTIONS')"), "{nginx}");
+        assert!(
+            nginx.contains("add_header Access-Control-Allow-Origin 'https://rumahmode.co.id';"),
+            "{nginx}"
+        );
+        assert!(
+            nginx.contains("add_header Access-Control-Allow-Methods 'GET, POST, OPTIONS';"),
+            "{nginx}"
+        );
+        assert!(nginx.contains("add_header X-Frame-Options 'DENY';"), "{nginx}");
+        assert!(nginx.contains("return 204;"), "{nginx}");
+
+        let apache_sample = "<VirtualHost *:80>\n ServerName example.com\n DocumentRoot /var/www/example\n <If \"%{REQUEST_METHOD} == 'OPTIONS'\">\n Header always set Access-Control-Allow-Origin \"https://rumahmode.co.id\"\n Header set Access-Control-Max-Age \"1728000\"\n </If>\n</VirtualHost>\n";
+        let nginx = convert("apache", "nginx", apache_sample).expect("converts");
+        assert!(nginx.contains("if ($request_method = 'OPTIONS')"), "{nginx}");
+        assert!(
+            nginx.contains("add_header Access-Control-Allow-Origin 'https://rumahmode.co.id' always;"),
+            "{nginx}"
+        );
+        assert!(
+            nginx.contains("add_header Access-Control-Max-Age '1728000';"),
+            "{nginx}"
+        );
+        assert!(nginx.contains("return 204;"), "{nginx}");
     }
 
     #[test]
