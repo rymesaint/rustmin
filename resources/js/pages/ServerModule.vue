@@ -32,6 +32,13 @@ interface Props {
     selected_file: string;
     file_exists: boolean;
     content: string;
+    convert_targets?: ConvertTargetModule[];
+}
+
+interface ConvertTargetModule {
+    id: string;
+    label: string;
+    files: ConfigFile[];
 }
 
 const props = defineProps<Props>();
@@ -237,6 +244,144 @@ function closeSetup() {
 
 onUnmounted(closeSetupSource);
 
+const isWebserver = computed(() => ['apache', 'nginx', 'caddy'].includes(props.module.id));
+
+const formatOptions = [
+    { value: 'apache', label: 'Apache' },
+    { value: 'nginx', label: 'Nginx' },
+    { value: 'caddy', label: 'Caddy' },
+];
+
+const convertFrom = ref(isWebserver.value ? props.module.id : 'nginx');
+const convertTo = ref(props.module.id === 'caddy' ? 'nginx' : 'caddy');
+const convertSource = ref(props.content);
+
+const targetOptions = computed(
+    () => props.convert_targets?.find((target) => target.id === convertTo.value)?.files ?? [],
+);
+const convertTargetPath = ref('');
+
+function pickTargetPath() {
+    const files = targetOptions.value;
+    convertTargetPath.value = files.find((file) => file.path.includes('sites-available'))?.path ?? files[0]?.path ?? '';
+}
+
+watch(convertTo, pickTargetPath);
+pickTargetPath();
+
+const converted = ref('');
+const convertNotes = ref<string[]>([]);
+const convertError = ref('');
+const convertMessage = ref('');
+const converting = ref(false);
+const applying = ref(false);
+const confirmConvert = ref(false);
+
+watch([convertFrom, convertTo], () => {
+    converted.value = '';
+    convertNotes.value = [];
+    convertError.value = '';
+    convertMessage.value = '';
+});
+
+watch(
+    () => props.module.id,
+    (id) => {
+        if (['apache', 'nginx', 'caddy'].includes(id)) {
+            convertFrom.value = id;
+            convertTo.value = id === 'caddy' ? 'nginx' : 'caddy';
+            convertSource.value = props.content;
+        }
+    },
+);
+
+function swapFormats() {
+    const previous = convertFrom.value;
+    convertFrom.value = convertTo.value;
+    convertTo.value = previous;
+}
+
+function useEditorContent() {
+    convertSource.value = content.value;
+}
+
+function xsrfToken(): string {
+    const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+
+    return tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
+}
+
+async function postConvertJson(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'X-XSRF-TOKEN': xsrfToken(), 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+    });
+
+    return (await response.json()) as Record<string, unknown>;
+}
+
+async function previewConvert() {
+    converting.value = true;
+    convertError.value = '';
+    convertMessage.value = '';
+
+    try {
+        const data = await postConvertJson('/webserver-convert/preview', {
+            from_format: convertFrom.value,
+            to_format: convertTo.value,
+            content: convertSource.value,
+        });
+
+        if (data.ok === true) {
+            converted.value = typeof data.converted === 'string' ? data.converted : '';
+            convertNotes.value = Array.isArray(data.notes) ? (data.notes as string[]) : [];
+        } else {
+            converted.value = '';
+            convertNotes.value = [];
+            convertError.value = typeof data.error === 'string' ? data.error : 'Konversi gagal.';
+        }
+    } catch {
+        convertError.value = 'Konversi gagal. Coba lagi.';
+    } finally {
+        converting.value = false;
+    }
+}
+
+async function applyConvert() {
+    applying.value = true;
+    convertError.value = '';
+
+    try {
+        const data = await postConvertJson('/webserver-convert/apply', {
+            from_format: convertFrom.value,
+            to_format: convertTo.value,
+            content: convertSource.value,
+            target_path: convertTargetPath.value,
+            confirm: true,
+        });
+
+        if (data.ok === true) {
+            convertMessage.value = typeof data.message === 'string' ? data.message : 'Konversi diterapkan.';
+            confirmConvert.value = false;
+        } else {
+            convertError.value = typeof data.message === 'string' ? data.message : 'Penerapan konversi gagal.';
+        }
+    } catch {
+        convertError.value = 'Penerapan konversi gagal. Coba lagi.';
+    } finally {
+        applying.value = false;
+    }
+}
+
+async function copyConverted() {
+    try {
+        await navigator.clipboard.writeText(converted.value);
+    } catch {
+        // Papan klip tidak tersedia; pengguna dapat menyalin manual dari pratinjau.
+    }
+}
+
 function capitalize(value: string): string {
     return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -412,6 +557,121 @@ function capitalize(value: string): string {
             </GlassCard>
         </div>
 
+        <GlassCard v-if="isWebserver" title="Konversi Webserver (Apache / Nginx / Caddy)">
+            <p class="text-sm leading-relaxed text-white/50">
+                Konversi otomatis antar-format untuk server name, port/listen, document root, index, reverse proxy,
+                soket PHP-FPM, redirect sederhana, <span class="font-mono text-white/70">try_files</span>, access log,
+                dan sertifikat SSL. Direktif kompleks (RewriteRule, location regex, dan sebagainya) ditandai
+                <span class="font-mono text-white/70"># NOTE(RustMin)</span> pada hasil dan daftar catatan parser —
+                periksa manual sebelum menerapkan.
+            </p>
+
+            <div class="mt-4 grid items-end gap-2 sm:grid-cols-[1fr_auto_1fr]">
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Dari</span>
+                    <select v-model="convertFrom" class="glass-input text-xs">
+                        <option v-for="option in formatOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                </label>
+                <button
+                    type="button"
+                    title="Tukar format asal dan tujuan"
+                    class="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                    @click="swapFormats"
+                >
+                    ⇄
+                </button>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">Ke</span>
+                    <select v-model="convertTo" class="glass-input text-xs">
+                        <option v-for="option in formatOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                </label>
+            </div>
+
+            <label class="mt-4 block">
+                <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">
+                    Konfigurasi sumber
+                </span>
+                <textarea v-model="convertSource" rows="10" spellcheck="false" class="glass-editor resize-y" />
+            </label>
+
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                    @click="useEditorContent"
+                >
+                    Gunakan isi editor saat ini
+                </button>
+                <button
+                    type="button"
+                    :disabled="converting"
+                    class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                    @click="previewConvert"
+                >
+                    {{ converting ? 'Mengonversi…' : 'Konversi & pratinjau' }}
+                </button>
+            </div>
+
+            <p v-if="convertError" class="mt-3 text-xs text-rose-300">{{ convertError }}</p>
+            <p v-if="convertMessage" class="mt-3 text-xs text-emerald-300">{{ convertMessage }}</p>
+
+            <div
+                v-if="convertNotes.length > 0"
+                class="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2.5"
+            >
+                <p class="text-xs font-medium text-amber-200">Catatan parser</p>
+                <ul class="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-amber-100/70">
+                    <li v-for="(note, index) in convertNotes" :key="index">{{ note }}</li>
+                </ul>
+            </div>
+
+            <div v-if="converted" class="mt-4">
+                <div class="mb-1.5 flex items-center justify-between">
+                    <span class="text-xs font-medium uppercase tracking-wider text-white/50">
+                        Hasil ({{ formatOptions.find((option) => option.value === convertTo)?.label }})
+                    </span>
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-white/60 transition hover:border-white/20 hover:text-white"
+                        @click="copyConverted"
+                    >
+                        Salin hasil
+                    </button>
+                </div>
+                <textarea v-model="converted" rows="12" spellcheck="false" readonly class="glass-editor resize-y" />
+
+                <div class="mt-3 grid items-end gap-2 sm:grid-cols-[1fr_auto]">
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50">
+                            Simpan ke file konfigurasi
+                        </span>
+                        <select v-model="convertTargetPath" class="glass-input font-mono text-xs">
+                            <option v-for="file in targetOptions" :key="file.path" :value="file.path">
+                                {{ file.label }} — {{ file.path }}
+                            </option>
+                        </select>
+                        <span v-if="targetOptions.length === 0" class="mt-1.5 block text-xs text-white/40">
+                            Tidak ada file konfigurasi tujuan yang ditemukan untuk format ini.
+                        </span>
+                    </label>
+                    <button
+                        type="button"
+                        :disabled="!convertTargetPath"
+                        class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="confirmConvert = true"
+                    >
+                        Terapkan ke file tujuan…
+                    </button>
+                </div>
+            </div>
+        </GlassCard>
+
         <GlassCard v-if="module.supports_vhost" :title="module.id === 'bind' ? 'Buat Zone Baru' : 'Buat Vhost Baru'">
             <form class="grid gap-4 sm:grid-cols-3" @submit.prevent="confirmVhost = true">
                 <label class="block">
@@ -521,6 +781,39 @@ function capitalize(value: string): string {
                         @click="submitVhost"
                     >
                         {{ vhostForm.processing ? 'Membuat…' : module.id === 'bind' ? 'Buat zone' : 'Buat vhost' }}
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <div
+            v-if="confirmConvert"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+            @click.self="confirmConvert = false"
+        >
+            <section class="glass-card w-full max-w-md p-6">
+                <h2 class="text-lg font-semibold">Terapkan hasil konversi?</h2>
+                <p class="mt-2 text-sm leading-relaxed text-white/50">
+                    Konversi <span class="font-mono text-white/80">{{ convertFrom }} → {{ convertTo }}</span> akan
+                    disimpan ke <span class="break-all font-mono text-white/80">{{ convertTargetPath }}</span>,
+                    divalidasi, dan layanan terkait dimuat ulang. Backup konfigurasi lama disimpan otomatis; bila
+                    validasi gagal, perubahan dibatalkan.
+                </p>
+                <div class="mt-5 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="confirmConvert = false"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="applying"
+                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        @click="applyConvert"
+                    >
+                        {{ applying ? 'Menerapkan…' : 'Terapkan' }}
                     </button>
                 </div>
             </section>

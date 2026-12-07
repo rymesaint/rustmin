@@ -7,12 +7,21 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::services::{server_modules, system};
+use crate::services::{server_modules, system, webserver_convert};
 
 #[laravel::query]
 pub struct ModuleFilters {
     pub file: Option<String>,
 }
+
+#[derive(Serialize)]
+pub struct ConvertTargetModule {
+    pub id: String,
+    pub label: String,
+    pub files: Vec<server_modules::ConfigFile>,
+}
+
+const WEBSERVER_FORMATS: [&str; 3] = ["apache", "nginx", "caddy"];
 
 pub async fn index(session: Session) -> Page {
     inertia::render(
@@ -55,6 +64,21 @@ pub async fn show(
         server_modules::read_config(&selected_file).await
     };
 
+    let convert_targets: Vec<ConvertTargetModule> = if WEBSERVER_FORMATS.contains(&module_id.as_str()) {
+        server_modules::modules()
+            .await
+            .into_iter()
+            .filter(|candidate| WEBSERVER_FORMATS.contains(&candidate.id.as_str()))
+            .map(|candidate| ConvertTargetModule {
+                id: candidate.id,
+                label: candidate.label,
+                files: candidate.files,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     Ok(inertia::render(
         "ServerModule",
         props! {
@@ -66,6 +90,7 @@ pub async fn show(
             selected_file => selected_file,
             file_exists => exists,
             content,
+            convert_targets,
         },
     ))
 }
@@ -516,4 +541,142 @@ pub async fn awstats_generate_log(Query(filters): Query<AwstatsLogFilters>) -> E
     let pid = crate::services::live_log::read_pid(&pid_path);
 
     crate::services::live_log::tail_stream(path, pid, || {})
+}
+
+fn validate_format_pair(from: &str, to: &str) -> Result<(), String> {
+    if !WEBSERVER_FORMATS.contains(&from) {
+        return Err(format!("Format sumber tidak dikenal: {from}"));
+    }
+    if !WEBSERVER_FORMATS.contains(&to) {
+        return Err(format!("Format tujuan tidak dikenal: {to}"));
+    }
+    if from == to {
+        return Err("Format asal dan tujuan sama.".to_string());
+    }
+
+    Ok(())
+}
+
+fn format_matches_target(format: &str, path: &str) -> bool {
+    match format {
+        "apache" => path.starts_with("/etc/apache2/"),
+        "nginx" => path.starts_with("/etc/nginx/"),
+        "caddy" => path == "/etc/Caddyfile",
+        _ => false,
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ConvertPreviewInput {
+    #[validate(required)]
+    pub from_format: String,
+    #[validate(required)]
+    pub to_format: String,
+    #[validate(required)]
+    pub content: String,
+}
+
+#[derive(Serialize)]
+pub struct ConvertPreviewResponse {
+    pub ok: bool,
+    pub converted: String,
+    pub notes: Vec<String>,
+    pub error: Option<String>,
+}
+
+pub async fn convert_preview(
+    session: Session,
+    Valid(form): Valid<ConvertPreviewInput>,
+) -> laravel::Result<Json<ConvertPreviewResponse>> {
+    let from = form.from_format.trim().to_lowercase();
+    let to = form.to_format.trim().to_lowercase();
+
+    let result =
+        validate_format_pair(&from, &to).and_then(|()| webserver_convert::convert_detailed(&from, &to, &form.content));
+
+    tracing::info!(actor = %actor(&session), from, to, ok = result.is_ok(), "webserver convert preview");
+
+    Ok(Json(match result {
+        Ok(conversion) => ConvertPreviewResponse {
+            ok: true,
+            converted: conversion.text,
+            notes: conversion.notes,
+            error: None,
+        },
+        Err(message) => ConvertPreviewResponse {
+            ok: false,
+            converted: String::new(),
+            notes: Vec::new(),
+            error: Some(message),
+        },
+    }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ConvertApplyInput {
+    #[validate(required)]
+    pub from_format: String,
+    #[validate(required)]
+    pub to_format: String,
+    #[validate(required)]
+    pub content: String,
+    #[validate(required)]
+    pub target_path: String,
+    pub confirm: bool,
+}
+
+#[derive(Serialize)]
+pub struct ConvertApplyResponse {
+    pub ok: bool,
+    pub message: String,
+}
+
+pub async fn convert_apply(
+    session: Session,
+    Valid(form): Valid<ConvertApplyInput>,
+) -> laravel::Result<Json<ConvertApplyResponse>> {
+    let from = form.from_format.trim().to_lowercase();
+    let to = form.to_format.trim().to_lowercase();
+    let target_path = form.target_path.trim().to_string();
+
+    let failure = |message: String| Ok(Json(ConvertApplyResponse { ok: false, message }));
+
+    if let Err(message) = validate_format_pair(&from, &to) {
+        return failure(message);
+    }
+
+    if !form.confirm {
+        return failure("Konfirmasi eksplisit diperlukan untuk menerapkan hasil konversi.".to_string());
+    }
+
+    if !server_modules::path_allowed(&target_path) || !known_config_path(&target_path).await {
+        return failure("File tujuan tidak dikenal.".to_string());
+    }
+
+    if !format_matches_target(&to, &target_path) {
+        return failure(format!(
+            "File tujuan {target_path} tidak cocok dengan format tujuan {to}."
+        ));
+    }
+
+    let converted = match webserver_convert::convert_detailed(&from, &to, &form.content) {
+        Ok(conversion) => conversion.text,
+        Err(message) => return failure(message),
+    };
+
+    let ok = server_modules::write_config(&target_path, &converted).await;
+    tracing::info!(actor = %actor(&session), from, to, target_path, ok, "webserver convert apply");
+
+    Ok(Json(ConvertApplyResponse {
+        ok,
+        message: if ok {
+            format!(
+                "Konversi {from} ke {to} tersimpan ke {target_path} setelah validasi. Backup konfigurasi lama disimpan otomatis."
+            )
+        } else {
+            "Validasi konfigurasi tujuan gagal. Perubahan dibatalkan (rollback).".to_string()
+        },
+    }))
 }

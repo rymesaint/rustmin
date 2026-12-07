@@ -95,6 +95,8 @@ pub fn routes(route: &mut Router) {
         route.post("/servers/{module}/setup", servers::setup);
         route.get("/servers/{module}/setup-log", servers::setup_log);
         route.post("/servers/{module}/create-vhost", servers::create_vhost);
+        route.post("/webserver-convert/preview", servers::convert_preview);
+        route.post("/webserver-convert/apply", servers::convert_apply);
         route.get("/awstats", servers::awstats_show);
         route.post("/awstats/generate", servers::awstats_generate);
         route.post("/awstats/generate-live", servers::awstats_generate_live);

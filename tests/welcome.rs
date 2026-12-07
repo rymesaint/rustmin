@@ -190,6 +190,67 @@ async fn a_signed_in_user_can_test_a_config(app: Application) {
 }
 
 #[laravel::test]
+async fn guests_are_redirected_from_the_webserver_converter(app: Application) {
+    app.post("/webserver-convert/preview")
+        .form([
+            ("from_format", "nginx"),
+            ("to_format", "caddy"),
+            ("content", "server {}"),
+        ])
+        .await
+        .assert_redirect_to("/login");
+    app.post("/webserver-convert/apply")
+        .form([
+            ("from_format", "nginx"),
+            ("to_format", "caddy"),
+            ("content", "server {}"),
+        ])
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn a_signed_in_user_can_preview_a_webserver_conversion(app: Application) {
+    let response = app
+        .post("/webserver-convert/preview")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("from_format", "nginx"),
+            ("to_format", "caddy"),
+            (
+                "content",
+                "server {\n listen 80;\n server_name example.com;\n root /var/www/example;\n}\n",
+            ),
+        ])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("example.com");
+    response.assert_see("/var/www/example");
+}
+
+#[laravel::test]
+async fn the_webserver_converter_apply_rejects_the_same_format(app: Application) {
+    let response = app
+        .post("/webserver-convert/apply")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("from_format", "nginx"),
+            ("to_format", "nginx"),
+            (
+                "content",
+                "server {\n listen 80;\n server_name example.com;\n root /var/www/example;\n}\n",
+            ),
+            ("target_path", "/etc/nginx/nginx.conf"),
+            ("confirm", "true"),
+        ])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("Format asal dan tujuan sama");
+}
+
+#[laravel::test]
 async fn guests_are_redirected_from_the_database_page(app: Application) {
     app.get("/mysql").await.assert_redirect_to("/login");
 }
