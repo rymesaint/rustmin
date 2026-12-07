@@ -578,6 +578,17 @@ fn parse_caddy(content: &str) -> Vec<Site> {
     sites
 }
 
+fn looks_like_cert_path(token: &str) -> bool {
+    token.starts_with('/')
+        || [".pem", ".crt", ".cer", ".cert"]
+            .iter()
+            .any(|suffix| token.ends_with(suffix))
+}
+
+fn looks_like_key_path(token: &str) -> bool {
+    token.starts_with('/') || token.ends_with(".key") || token.ends_with(".pem")
+}
+
 fn is_options_matcher(site: &Site, handle_prefix: &str) -> bool {
     if !handle_prefix.starts_with('@') {
         return false;
@@ -620,6 +631,9 @@ fn parse_caddy_directives(body: &str, handle_prefix: &str, site: &mut Site) {
                             site.access_log = Some(path.trim_end_matches('}').to_string());
                         }
                     }
+                }
+                Some("tls") => {
+                    site.notes.push("pengaturan tls (blok) dilewati".to_string());
                 }
                 Some(name) if name.starts_with('@') => {
                     site.matchers.push((name.to_string(), inner.clone()));
@@ -683,7 +697,16 @@ fn parse_caddy_directives(body: &str, handle_prefix: &str, site: &mut Site) {
                 }
             }
             "respond" => site.notes.push("respond dilewati (body/status statis)".to_string()),
-            "tls" => site.notes.push("pengaturan tls dilewati".to_string()),
+            "tls" => {
+                if tokens.len() >= 3 && looks_like_cert_path(&tokens[1]) && looks_like_key_path(&tokens[2]) {
+                    site.ssl_cert = Some(tokens[1].clone());
+                    site.ssl_key = Some(tokens[2].clone());
+                } else if tokens.get(1).is_some_and(|t| t == "internal") {
+                    site.notes.push("tls internal (CA internal Caddy) dilewati".to_string());
+                } else {
+                    site.notes.push("pengaturan tls dilewati".to_string());
+                }
+            }
             _ => {}
         }
     }
@@ -766,6 +789,15 @@ fn to_caddy(sites: &[Site]) -> String {
         out.push_str(&format!("{} {{\n", addresses.join(", ")));
         if let Some(root) = &site.root {
             out.push_str(&format!("\troot * {root}\n"));
+        }
+        match (&site.ssl_cert, &site.ssl_key) {
+            (Some(cert), Some(key)) => {
+                out.push_str(&format!("\ttls {cert} {key}\n"));
+            }
+            (Some(_), None) | (None, Some(_)) => {
+                out.push_str("\t# NOTE(RustMin): path sertifikat/key tidak lengkap — tambahkan baris tls manual\n");
+            }
+            (None, None) => {}
         }
         out.push_str("\tencode gzip\n");
         for (name, value, _always) in &site.headers {
@@ -890,6 +922,11 @@ fn to_nginx(sites: &[Site]) -> String {
             }
             if let Some(key) = &site.ssl_key {
                 out.push_str(&format!("\tssl_certificate_key {key};\n"));
+            }
+            if site.ssl_cert.is_none() || site.ssl_key.is_none() {
+                out.push_str(
+                    "\t# NOTE(RustMin): path sertifikat/key SSL tidak ada di sumber — tambahkan ssl_certificate/ssl_certificate_key manual\n",
+                );
             }
         }
         for (name, value, always) in &site.headers {
@@ -1016,11 +1053,19 @@ fn to_apache(sites: &[Site]) -> String {
                 out.push_str(&format!("    CustomLog {log} combined\n"));
             }
             if *port == 443 && ssl {
+                if site.ssl_cert.is_some() {
+                    out.push_str("    SSLEngine on\n");
+                }
                 if let Some(cert) = &site.ssl_cert {
                     out.push_str(&format!("    SSLCertificateFile {}\n", cert));
                 }
                 if let Some(key) = &site.ssl_key {
                     out.push_str(&format!("    SSLCertificateKeyFile {}\n", key));
+                }
+                if site.ssl_cert.is_none() || site.ssl_key.is_none() {
+                    out.push_str(
+                        "    # NOTE(RustMin): path sertifikat/key SSL tidak ada di sumber — tambahkan SSLCertificateFile/SSLEngine manual\n",
+                    );
                 }
             }
             for (name, value, always) in &site.headers {
@@ -1262,6 +1307,57 @@ mod tests {
             "{nginx}"
         );
         assert!(nginx.contains("return 204;"), "{nginx}");
+    }
+
+    #[test]
+    fn ssl_certificate_paths_convert_all_ways() {
+        let nginx_sample = "server {\n listen 443 ssl;\n server_name example.com;\n ssl_certificate /etc/ssl/certs/example.com.crt;\n ssl_certificate_key /etc/ssl/private/example.com.key;\n root /var/www/example;\n}\n";
+        let caddy_sample = "https://example.com {\n root * /var/www/example\n tls /etc/ssl/certs/example.com.crt /etc/ssl/private/example.com.key\n file_server\n}\n";
+        let apache_sample = "<VirtualHost *:443>\n ServerName example.com\n DocumentRoot /var/www/example\n SSLEngine on\n SSLCertificateFile /etc/ssl/certs/example.com.crt\n SSLCertificateKeyFile /etc/ssl/private/example.com.key\n</VirtualHost>\n";
+        let tls_line = "tls /etc/ssl/certs/example.com.crt /etc/ssl/private/example.com.key";
+
+        let caddy = convert("nginx", "caddy", nginx_sample).expect("converts");
+        assert!(caddy.contains("https://example.com"), "{caddy}");
+        assert!(caddy.contains(tls_line), "{caddy}");
+
+        let caddy_from_apache = convert("apache", "caddy", apache_sample).expect("converts");
+        assert!(caddy_from_apache.contains(tls_line), "{caddy_from_apache}");
+
+        let nginx = convert("caddy", "nginx", caddy_sample).expect("converts");
+        assert!(nginx.contains("listen 443 ssl http2;"), "{nginx}");
+        assert!(
+            nginx.contains("ssl_certificate /etc/ssl/certs/example.com.crt;"),
+            "{nginx}"
+        );
+        assert!(
+            nginx.contains("ssl_certificate_key /etc/ssl/private/example.com.key;"),
+            "{nginx}"
+        );
+
+        let nginx_from_apache = convert("apache", "nginx", apache_sample).expect("converts");
+        assert!(
+            nginx_from_apache.contains("ssl_certificate /etc/ssl/certs/example.com.crt;"),
+            "{nginx_from_apache}"
+        );
+
+        let apache = convert("caddy", "apache", caddy_sample).expect("converts");
+        assert!(apache.contains("<VirtualHost *:443>"), "{apache}");
+        assert!(apache.contains("SSLEngine on"), "{apache}");
+        assert!(
+            apache.contains("SSLCertificateFile /etc/ssl/certs/example.com.crt"),
+            "{apache}"
+        );
+        assert!(
+            apache.contains("SSLCertificateKeyFile /etc/ssl/private/example.com.key"),
+            "{apache}"
+        );
+
+        let apache_from_nginx = convert("nginx", "apache", nginx_sample).expect("converts");
+        assert!(apache_from_nginx.contains("SSLEngine on"), "{apache_from_nginx}");
+        assert!(
+            apache_from_nginx.contains("SSLCertificateFile /etc/ssl/certs/example.com.crt"),
+            "{apache_from_nginx}"
+        );
     }
 
     #[test]
