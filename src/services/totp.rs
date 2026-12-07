@@ -165,8 +165,8 @@ mod tests {
         // T=59 -> 94287082 (8-digit); last 6 digits 287082.
         assert_eq!(totp_at(SECRET, 59, 8).unwrap(), "94287082");
         assert_eq!(totp_at(SECRET, 59, 6).unwrap(), "287082");
-        // T=1111111109 -> 46119246 (8-digit).
-        assert_eq!(totp_at(SECRET, 1_111_111_109, 8).unwrap(), "46119246");
+        // T=1111111109 -> 07081804 (8-digit, SHA-1).
+        assert_eq!(totp_at(SECRET, 1_111_111_109, 8).unwrap(), "07081804");
     }
 
     #[test]

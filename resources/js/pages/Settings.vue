@@ -410,7 +410,9 @@ const portInfo = [
             <GlassCard title="Two Factor Authentication">
                 <p class="mb-3 text-xs leading-relaxed text-white/45">
                     Status akun ini:
-                    <span :class="totpEnabled ? 'text-emerald-300' : 'text-amber-300'">{{ totpEnabled ? 'TOTP aktif' : 'TOTP belum aktif' }}</span>
+                    <span :class="totpEnabled ? 'text-emerald-300' : 'text-amber-300'">{{
+                        totpEnabled ? 'TOTP aktif' : 'TOTP belum aktif'
+                    }}</span>
                 </p>
 
                 <div v-if="!totpEnabled && !totpPending">
@@ -425,8 +427,8 @@ const portInfo = [
 
                 <div v-else-if="totpPending && !totpEnabled">
                     <p class="text-xs leading-relaxed text-white/50">
-                        Pindai QR code berikut dengan aplikasi authenticator (Google Authenticator, Authy, dsb),
-                        lalu masukkan kode 6 digitnya untuk menyelesaikan pendaftaran.
+                        Pindai QR code berikut dengan aplikasi authenticator (Google Authenticator, Authy, dsb), lalu
+                        masukkan kode 6 digitnya untuk menyelesaikan pendaftaran.
                     </p>
                     <div class="mt-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
                         <div class="shrink-0 rounded-2xl bg-white p-3" v-html="totpPending.qr_svg" />
@@ -441,10 +443,24 @@ const portInfo = [
                     </div>
                     <form class="mt-4 flex flex-wrap items-end gap-2" @submit.prevent="confirmTotp">
                         <label class="block">
-                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Kode verifikasi</span>
-                            <input v-model="totpCode" type="text" inputmode="numeric" maxlength="6" spellcheck="false" placeholder="123456" class="glass-input w-36 font-mono text-xs" />
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Kode verifikasi</span
+                            >
+                            <input
+                                v-model="totpCode"
+                                type="text"
+                                inputmode="numeric"
+                                maxlength="6"
+                                spellcheck="false"
+                                placeholder="123456"
+                                class="glass-input w-36 font-mono text-xs"
+                            />
                         </label>
-                        <button type="submit" :disabled="totpCode.trim().length !== 6" class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60">
+                        <button
+                            type="submit"
+                            :disabled="totpCode.trim().length !== 6"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        >
                             Verifikasi &amp; aktifkan
                         </button>
                     </form>
@@ -453,27 +469,50 @@ const portInfo = [
 
                 <div v-else-if="totpEnabled">
                     <div v-if="!showDisableTotp">
-                        <button type="button" class="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20" @click="showDisableTotp = true">
+                        <button
+                            type="button"
+                            class="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20"
+                            @click="showDisableTotp = true"
+                        >
                             Nonaktifkan TOTP…
                         </button>
                     </div>
                     <form v-else class="flex flex-wrap items-end gap-2" @submit.prevent="disableTotp">
                         <label class="block">
-                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Password akun untuk konfirmasi</span>
-                            <input v-model="totpDisablePassword" type="password" class="glass-input w-52 font-mono text-xs" />
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Password akun untuk konfirmasi</span
+                            >
+                            <input
+                                v-model="totpDisablePassword"
+                                type="password"
+                                class="glass-input w-52 font-mono text-xs"
+                            />
                         </label>
-                        <button type="submit" :disabled="!totpDisablePassword" class="rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110 disabled:opacity-60">
+                        <button
+                            type="submit"
+                            :disabled="!totpDisablePassword"
+                            class="rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110 disabled:opacity-60"
+                        >
                             Nonaktifkan TOTP
                         </button>
-                        <button type="button" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white" @click="showDisableTotp = false">
+                        <button
+                            type="button"
+                            class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                            @click="showDisableTotp = false"
+                        >
                             Batal
                         </button>
                     </form>
                     <p v-if="errors.password" class="mt-2 text-xs text-rose-300">{{ errors.password }}</p>
                 </div>
 
-                <div v-if="recoveryCodes && recoveryCodes.length" class="mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-4">
-                    <p class="text-xs font-medium text-amber-200">Simpan recovery codes ini sekarang — hanya ditampilkan sekali.</p>
+                <div
+                    v-if="recoveryCodes && recoveryCodes.length"
+                    class="mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-4"
+                >
+                    <p class="text-xs font-medium text-amber-200">
+                        Simpan recovery codes ini sekarang — hanya ditampilkan sekali.
+                    </p>
                     <p class="mt-1 text-[11px] leading-relaxed text-amber-200/70">
                         Setiap kode hanya bisa dipakai satu kali sebagai pengganti kode TOTP saat login.
                     </p>
@@ -482,7 +521,10 @@ const portInfo = [
                     </ul>
                 </div>
 
-                <form class="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4" @submit.prevent="saveTwoFactor">
+                <form
+                    class="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4"
+                    @submit.prevent="saveTwoFactor"
+                >
                     <label class="flex cursor-pointer items-center gap-2 text-sm text-white/70">
                         <input
                             v-model="twoFactorForm.enabled"
