@@ -80,7 +80,7 @@ pub async fn verify_two_factor(session: Session, Valid(form): Valid<TwoFactor>) 
     let code = form.twofactor.trim().to_string();
     if verify_second_factor(&user, &code).await {
         session.forget(PENDING_LOGIN);
-        return sign_in(&session, user).await;
+        return finalize_sign_in(&session, user).await;
     }
 
     pending.attempts += 1;
@@ -151,6 +151,10 @@ pub async fn sign_in(session: &Session, user: PanelUser) -> laravel::Result<Redi
         return Ok(Redirect::to("/login/two-factor"));
     }
 
+    finalize_sign_in(session, user).await
+}
+
+async fn finalize_sign_in(session: &Session, user: PanelUser) -> laravel::Result<Redirect> {
     // Bila kewajiban 2FA global aktif tapi user belum enroll, tetap izinkan
     // masuk agar tidak terkunci; Settings menampilkan peringatan enroll.
     let _ = settings::require_2fa().await;
