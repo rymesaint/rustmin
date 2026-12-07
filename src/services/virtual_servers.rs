@@ -51,6 +51,7 @@ pub struct VsInfo {
     pub created_on: String,
     pub ip_address: String,
     pub features: Vec<String>,
+    pub webserver: String,
     pub php_mode: String,
     pub php_version: String,
     pub php_error_log: String,
@@ -335,6 +336,7 @@ pub fn parse_info(text: &str) -> Option<VsInfo> {
         disabled,
         native: false,
         legacy: true,
+        webserver: block_value(&fields, "Webserver"),
     })
 }
 
@@ -1350,20 +1352,36 @@ pub async fn php_ini_values(domain: &str) -> Vec<(String, String)> {
     }
 }
 
-pub async fn create_top(domain: &str, user: &str, password: &str, desc: &str, features: &[String], ip: &str) -> bool {
-    crate::services::native_vs::create_top(domain, user, password, desc, features, ip)
+pub fn webserver_statuses() -> Vec<crate::services::native_vs::WebServerStatus> {
+    crate::services::native_vs::webserver_statuses()
 }
 
-pub async fn create_subserver(parent: &str, domain: &str, features: &[String]) -> bool {
+pub fn active_webserver() -> Option<String> {
+    crate::services::native_vs::active_webserver()
+}
+
+pub async fn create_top(
+    domain: &str,
+    user: &str,
+    password: &str,
+    desc: &str,
+    features: &[String],
+    ip: &str,
+    webserver: &str,
+) -> bool {
+    crate::services::native_vs::create_top(domain, user, password, desc, features, ip, webserver)
+}
+
+pub async fn create_subserver(parent: &str, domain: &str, features: &[String], webserver: &str) -> bool {
     match native_row(parent).await {
-        Some(row) => crate::services::native_vs::create_subserver(&row, domain, features),
+        Some(row) => crate::services::native_vs::create_subserver(&row, domain, features, webserver),
         None => legacy_create_subserver(parent, domain, features).await,
     }
 }
 
-pub async fn create_subdomain(parent: &str, domain: &str, features: &[String]) -> bool {
+pub async fn create_subdomain(parent: &str, domain: &str, features: &[String], webserver: &str) -> bool {
     match native_row(parent).await {
-        Some(row) => crate::services::native_vs::create_subdomain(&row, domain, features),
+        Some(row) => crate::services::native_vs::create_subdomain(&row, domain, features, webserver),
         None => legacy_create_subdomain(parent, domain, features).await,
     }
 }

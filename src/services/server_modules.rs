@@ -119,7 +119,7 @@ const MODULES: &[RawModule] = &[
         unit: "caddy",
         package: "caddy",
         probe: "/usr/bin/caddy",
-        fixed_files: &[("/etc/Caddyfile", "Caddyfile")],
+        fixed_files: &[("/etc/caddy/Caddyfile", "Caddyfile")],
         dir_files: None,
         supports_vhost: false,
     },
@@ -423,6 +423,7 @@ pub fn path_allowed(path: &str) -> bool {
         || path == "/etc/ssh/sshd_config"
         || path.starts_with("/etc/ssh/sshd_config.d/")
         || path == "/etc/Caddyfile"
+        || path == "/etc/caddy/Caddyfile"
 }
 
 pub fn awstats_domains() -> Vec<String> {

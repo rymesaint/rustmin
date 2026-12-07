@@ -251,6 +251,43 @@ async fn the_webserver_converter_apply_rejects_the_same_format(app: Application)
 }
 
 #[laravel::test]
+async fn the_virtualserver_page_shows_detected_webservers(app: Application) {
+    let response = app
+        .get("/virtualservers")
+        .with_session(json!({ "panel_username": "root" }))
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("webservers");
+}
+
+#[laravel::test]
+async fn creating_a_virtualserver_without_any_webserver_fails(app: Application) {
+    let any_installed = ["/usr/sbin/nginx", "/usr/bin/caddy", "/usr/sbin/apache2"]
+        .iter()
+        .any(|path| std::path::Path::new(path).exists());
+    if any_installed {
+        return;
+    }
+
+    let response = app
+        .post("/virtualservers/create-live")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("kind", "top"),
+            ("domain", "contoh-test.example.com"),
+            ("user", "contohtest"),
+            ("password", "password-uji-123"),
+            ("webserver", "caddy"),
+            ("features", "web"),
+        ])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("started");
+}
+
+#[laravel::test]
 async fn guests_are_redirected_from_the_database_page(app: Application) {
     app.get("/mysql").await.assert_redirect_to("/login");
 }

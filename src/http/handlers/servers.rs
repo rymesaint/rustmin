@@ -561,7 +561,7 @@ fn format_matches_target(format: &str, path: &str) -> bool {
     match format {
         "apache" => path.starts_with("/etc/apache2/"),
         "nginx" => path.starts_with("/etc/nginx/"),
-        "caddy" => path == "/etc/Caddyfile",
+        "caddy" => path == "/etc/Caddyfile" || path == "/etc/caddy/Caddyfile",
         _ => false,
     }
 }

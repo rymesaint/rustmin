@@ -1,6 +1,8 @@
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
+use serde::Serialize;
+
 use crate::models::VirtualServer;
 use crate::services::accounts;
 use crate::services::mysql;
@@ -9,6 +11,7 @@ use crate::services::virtual_servers::{
     CertFields, DnsRecord, InstalledScript, ProxyInfo, RedirectInfo, VsInfo, valid_domain, valid_feature, valid_ip,
     valid_user,
 };
+use crate::services::webserver_convert;
 
 const VS_HELPER: &str = "/usr/local/sbin/rustmin-vs";
 
@@ -27,6 +30,79 @@ pub async fn native_domains() -> Vec<String> {
         .into_iter()
         .map(|row| row.domain)
         .collect()
+}
+
+#[derive(Serialize, Clone)]
+pub struct WebServerStatus {
+    pub id: String,
+    pub label: String,
+    pub unit: String,
+    pub installed: bool,
+    pub active: bool,
+}
+
+const WEBSERVER_SPECS: [(&str, &str, &str, &str); 3] = [
+    ("nginx", "Nginx", "nginx", "/usr/sbin/nginx"),
+    ("caddy", "Caddy", "caddy", "/usr/bin/caddy"),
+    ("apache", "Apache", "apache2", "/usr/sbin/apache2"),
+];
+
+pub fn webserver_statuses() -> Vec<WebServerStatus> {
+    WEBSERVER_SPECS
+        .iter()
+        .map(|(id, label, unit, probe)| {
+            let installed = std::path::Path::new(probe).exists();
+            let active = std::process::Command::new("systemctl")
+                .args(["is-active", unit])
+                .output()
+                .map(|out| out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "active")
+                .unwrap_or(false);
+            WebServerStatus {
+                id: (*id).to_string(),
+                label: (*label).to_string(),
+                unit: (*unit).to_string(),
+                installed,
+                active,
+            }
+        })
+        .collect()
+}
+
+/// Pilihan eksplisit harus terpasang; pilihan kosong memakai web server
+/// aktif pertama dengan prioritas nginx, lalu caddy, lalu apache.
+pub fn resolve_webserver(requested: &str, statuses: &[WebServerStatus]) -> Option<String> {
+    let requested = requested.trim().to_lowercase();
+    if !requested.is_empty() {
+        return statuses
+            .iter()
+            .find(|status| status.id == requested && status.installed)
+            .map(|status| status.id.clone());
+    }
+    for id in ["nginx", "caddy", "apache"] {
+        if let Some(status) = statuses
+            .iter()
+            .find(|status| status.id == id && status.installed && status.active)
+        {
+            return Some(status.id.clone());
+        }
+    }
+    None
+}
+
+pub fn active_webserver() -> Option<String> {
+    resolve_webserver("", &webserver_statuses())
+}
+
+pub fn valid_webserver_id(id: &str) -> bool {
+    matches!(id, "nginx" | "caddy" | "apache")
+}
+
+fn webserver_of(row: &VirtualServer) -> String {
+    if valid_webserver_id(&row.webserver) {
+        row.webserver.clone()
+    } else {
+        "nginx".to_string()
+    }
 }
 
 pub fn row_info(row: &VirtualServer) -> VsInfo {
@@ -50,6 +126,7 @@ pub fn row_info(row: &VirtualServer) -> VsInfo {
             row.ip_address.clone()
         },
         features: row.features.split_whitespace().map(str::to_string).collect(),
+        webserver: webserver_of(row),
         php_mode: row.php_mode.clone(),
         php_version: row.php_version.clone(),
         php_error_log: if row.php_log_enabled {
@@ -233,10 +310,81 @@ async fn write_pool(row: &VirtualServer) -> bool {
     .0
 }
 
-async fn write_nginx(row: &VirtualServer) -> bool {
-    vs_run(&["write-nginx", &row.domain], Some(&vhost_template(row)))
-        .await
-        .0
+fn render_web_content(webserver: &str, ip: &str, nginx_content: &str) -> Result<String, String> {
+    match webserver {
+        "nginx" => Ok(nginx_content.to_string()),
+        "caddy" => {
+            let converted = webserver_convert::convert("nginx", "caddy", nginx_content)?;
+            Ok(adjust_caddy_addresses(&converted, ip, nginx_content))
+        }
+        "apache" => webserver_convert::convert("nginx", "apache", nginx_content),
+        _ => Err(format!("Web server tidak dikenal: {webserver}")),
+    }
+}
+
+fn adjust_caddy_addresses(converted: &str, ip: &str, nginx_content: &str) -> String {
+    let has_ssl = nginx_content
+        .lines()
+        .any(|line| line.trim().starts_with("listen") && line.contains("443"));
+    let mut lines: Vec<String> = converted.lines().map(str::to_string).collect();
+    if let Some(first) = lines.first_mut()
+        && first.trim_end().ends_with('{')
+    {
+        let addresses_part = first.trim_end().trim_end_matches('{').trim();
+        let addresses: Vec<String> = addresses_part
+            .split(',')
+            .map(|part| {
+                let part = part.trim();
+                if has_ssl || part.contains("://") {
+                    part.to_string()
+                } else {
+                    format!("http://{part}")
+                }
+            })
+            .collect();
+        *first = format!("{} {{", addresses.join(", "));
+        if !ip.is_empty() {
+            lines.insert(1, format!("\tbind {ip}"));
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+async fn write_web_content(row: &VirtualServer, nginx_content: &str) -> bool {
+    let webserver = webserver_of(row);
+    let rendered = match render_web_content(&webserver, &row.ip_address, nginx_content) {
+        Ok(rendered) => rendered,
+        Err(_) => return false,
+    };
+    let cmd = match webserver.as_str() {
+        "caddy" => "write-caddy",
+        "apache" => "write-apache",
+        _ => "write-nginx",
+    };
+    vs_run(&[cmd, &row.domain], Some(&rendered)).await.0
+}
+
+async fn write_web(row: &VirtualServer) -> bool {
+    write_web_content(row, &vhost_template(row)).await
+}
+
+async fn remove_web(row: &VirtualServer) -> bool {
+    let cmd = match webserver_of(row).as_str() {
+        "caddy" => "remove-caddy",
+        "apache" => "remove-apache",
+        _ => "remove-nginx",
+    };
+    vs_run(&[cmd, &row.domain], None).await.0
+}
+
+/// Konten kanonis (template Nginx) untuk operasi yang memanipulasi string
+/// konfigurasi; baris native non-Nginx memakai template sebagai titik awal.
+async fn managed_content(row: &VirtualServer) -> String {
+    if webserver_of(row) == "nginx" {
+        crate::services::virtual_servers::nginx_content(&row.domain).await
+    } else {
+        vhost_template(row)
+    }
 }
 
 async fn write_zone_row(row: &VirtualServer) -> bool {
@@ -251,7 +399,7 @@ async fn write_all_files(row: &VirtualServer) -> bool {
     if has_feature(row, "dns") && !write_zone_row(row).await {
         return false;
     }
-    if has_feature(row, "web") && !write_nginx(row).await {
+    if has_feature(row, "web") && !write_web(row).await {
         return false;
     }
     true
@@ -312,7 +460,7 @@ async fn maybe_create_databases(log: &mut OpLog, row: &VirtualServer, features: 
 }
 
 async fn cleanup_partial(row: &VirtualServer, delete_user: bool) {
-    let _ = vs_run(&["remove-nginx", &row.domain], None).await;
+    let _ = remove_web(row).await;
     if has_feature(row, "dns") {
         let _ = vs_run(&["remove-zone", &row.domain], None).await;
     }
@@ -325,13 +473,27 @@ async fn cleanup_partial(row: &VirtualServer, delete_user: bool) {
     }
 }
 
-pub fn create_top(domain: &str, user: &str, password: &str, desc: &str, features: &[String], ip: &str) -> bool {
+pub fn create_top(
+    domain: &str,
+    user: &str,
+    password: &str,
+    desc: &str,
+    features: &[String],
+    ip: &str,
+    webserver: &str,
+) -> bool {
     if !valid_domain(domain) || !valid_user(user) || features.iter().any(|f| !valid_feature(f)) {
         return false;
     }
     if !ip.is_empty() && !valid_ip(ip) {
         return false;
     }
+    let wants_web = features.iter().any(|f| f == "web");
+    let resolved_webserver = resolve_webserver(webserver, &webserver_statuses());
+    if wants_web && resolved_webserver.is_none() {
+        return false;
+    }
+    let webserver = resolved_webserver.unwrap_or_default();
     let domain = domain.to_string();
     let user = user.to_string();
     let password = password.to_string();
@@ -348,6 +510,9 @@ pub fn create_top(domain: &str, user: &str, password: &str, desc: &str, features
             &format!("[setup] Membuat virtual server {domain} untuk user {user}…"),
         )
         .await;
+        if wants_web {
+            log_line(&mut log, &format!("[setup] Web server {webserver}…")).await;
+        }
 
         if find_row(&domain).await.is_some() {
             log_line(&mut log, "[setup] Domain sudah ada di RustMin. Dibatalkan.").await;
@@ -396,6 +561,7 @@ pub fn create_top(domain: &str, user: &str, password: &str, desc: &str, features
             html_dir: html_dir.clone(),
             ip_address: ip.clone(),
             features: features.join(" "),
+            webserver,
             description: desc.clone(),
             php_version: "8.4".to_string(),
             php_mode: "fpm".to_string(),
@@ -420,7 +586,7 @@ pub fn create_top(domain: &str, user: &str, password: &str, desc: &str, features
         if !write_all_files(&row).await {
             log_line(
                 &mut log,
-                "[setup] GAGAL: penulisan konfigurasi (pool/zone/nginx) gagal. Membersihkan…",
+                "[setup] GAGAL: penulisan konfigurasi (pool/zone/web server) gagal. Membersihkan…",
             )
             .await;
             cleanup_partial(&row, true).await;
@@ -446,10 +612,22 @@ fn first_label(domain: &str) -> String {
     domain.split('.').next().unwrap_or_default().to_string()
 }
 
-pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String]) -> bool {
+pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String], webserver: &str) -> bool {
     if !valid_domain(domain) || features.iter().any(|f| !valid_feature(f)) {
         return false;
     }
+    let statuses = webserver_statuses();
+    let wants_web = features.iter().any(|f| f == "web");
+    let resolved_webserver = resolve_webserver(webserver, &statuses).or_else(|| {
+        statuses
+            .iter()
+            .find(|s| s.id == parent.webserver && s.installed)
+            .map(|s| s.id.clone())
+    });
+    if wants_web && resolved_webserver.is_none() {
+        return false;
+    }
+    let webserver = resolved_webserver.unwrap_or_default();
     let parent = parent.clone();
     let domain = domain.to_string();
     let features: Vec<String> = features.to_vec();
@@ -463,6 +641,9 @@ pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String
             &format!("[setup] Membuat sub-server {domain} di bawah {}", parent.domain),
         )
         .await;
+        if wants_web {
+            log_line(&mut log, &format!("[setup] Web server {webserver}…")).await;
+        }
         if find_row(&domain).await.is_some() {
             log_line(&mut log, "[setup] Domain sudah ada. Dibatalkan.").await;
             finish_op(log).await;
@@ -493,6 +674,7 @@ pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String
             html_dir,
             ip_address: parent.ip_address.clone(),
             features: features.join(" "),
+            webserver,
             description: String::new(),
             php_version: parent.php_version.clone(),
             php_mode: "fpm".to_string(),
@@ -525,13 +707,25 @@ pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String
     true
 }
 
-pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String]) -> bool {
+pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String], webserver: &str) -> bool {
     if !valid_domain(domain) || domain == parent.domain || !domain.ends_with(&parent.domain) {
         return false;
     }
     if features.iter().any(|f| !valid_feature(f)) {
         return false;
     }
+    let statuses = webserver_statuses();
+    let wants_web = features.iter().any(|f| f == "web");
+    let resolved_webserver = resolve_webserver(webserver, &statuses).or_else(|| {
+        statuses
+            .iter()
+            .find(|s| s.id == parent.webserver && s.installed)
+            .map(|s| s.id.clone())
+    });
+    if wants_web && resolved_webserver.is_none() {
+        return false;
+    }
+    let webserver = resolved_webserver.unwrap_or_default();
     let parent = parent.clone();
     let domain = domain.to_string();
     let features: Vec<String> = features.to_vec();
@@ -545,6 +739,9 @@ pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String
             &format!("[setup] Membuat subdomain {domain} di bawah {}", parent.domain),
         )
         .await;
+        if wants_web {
+            log_line(&mut log, &format!("[setup] Web server {webserver}…")).await;
+        }
         if find_row(&domain).await.is_some() {
             log_line(&mut log, "[setup] Domain sudah ada. Dibatalkan.").await;
             finish_op(log).await;
@@ -572,6 +769,7 @@ pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String
             html_dir,
             ip_address: parent.ip_address.clone(),
             features: features.join(" "),
+            webserver,
             description: String::new(),
             php_version: parent.php_version.clone(),
             php_mode: "fpm".to_string(),
@@ -623,6 +821,7 @@ pub async fn create_alias(target: &VirtualServer, domain: &str, mode: &str) -> b
         html_dir: target.html_dir.clone(),
         ip_address: target.ip_address.clone(),
         features: mode.to_string(),
+        webserver: webserver_of(target),
         description: String::new(),
         php_version: target.php_version.clone(),
         php_mode: "fpm".to_string(),
@@ -640,13 +839,13 @@ pub async fn create_alias(target: &VirtualServer, domain: &str, mode: &str) -> b
     };
 
     // Tambahkan alias ke server_name vhost target.
-    let content = crate::services::virtual_servers::nginx_content(&target.domain).await;
+    let content = managed_content(target).await;
     if content.is_empty() {
         let _ = row.delete().await;
         return false;
     }
     let updated = add_server_name(&content, domain);
-    if !vs_run(&["write-nginx", &target.domain], Some(&updated)).await.0 {
+    if !write_web_content(target, &updated).await {
         let _ = row.delete().await;
         return false;
     }
@@ -797,6 +996,7 @@ pub fn clone_row(source: &VirtualServer, new_domain: &str, new_user: &str, passw
             html_dir: html_dir.clone(),
             ip_address: ip.clone(),
             features: source.features.clone(),
+            webserver: webserver_of(&source),
             description: source.description.clone(),
             php_version: source.php_version.clone(),
             php_mode: "fpm".to_string(),
@@ -845,25 +1045,30 @@ pub async fn rename(row: &VirtualServer, new_domain: &str) -> bool {
         let Some(target_domain) = row.target_domain.clone() else {
             return false;
         };
-        let content = crate::services::virtual_servers::nginx_content(&target_domain).await;
+        let Some(target_row) = find_row(&target_domain).await else {
+            return false;
+        };
+        let content = managed_content(&target_row).await;
         if content.is_empty() {
             return false;
         }
         let updated = add_server_name(&remove_server_name(&content, &old_domain), new_domain);
-        if !vs_run(&["write-nginx", &target_domain], Some(&updated)).await.0 {
+        if !write_web_content(&target_row, &updated).await {
             return false;
         }
     } else {
         if has_feature(row, "web") {
-            let content = crate::services::virtual_servers::nginx_content(&old_domain).await;
+            let content = managed_content(row).await;
             if content.is_empty() {
                 return false;
             }
             let updated = content.replace(&old_domain, new_domain);
-            if !vs_run(&["write-nginx", new_domain], Some(&updated)).await.0 {
+            let mut renamed = row.clone();
+            renamed.domain = new_domain.to_string();
+            if !write_web_content(&renamed, &updated).await {
                 return false;
             }
-            let _ = vs_run(&["remove-nginx", &old_domain], None).await;
+            let _ = remove_web(row).await;
         }
         if has_feature(row, "dns") {
             let (zone_ok, zone) = vs_run(&["read-zone", &old_domain], None).await;
@@ -918,10 +1123,10 @@ pub async fn set_ip(row: &VirtualServer, ip: &str) -> bool {
         }
     }
     if has_feature(row, "web") && row.server_type != "alias" {
-        let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+        let content = managed_content(row).await;
         if !content.is_empty() {
             let updated_content = replace_listen_ip(&content, &new_ip);
-            if !vs_run(&["write-nginx", &row.domain], Some(&updated_content)).await.0 {
+            if !write_web_content(row, &updated_content).await {
                 return false;
             }
         }
@@ -983,7 +1188,10 @@ pub async fn set_disabled(row: &VirtualServer, disabled: bool) -> bool {
         let Some(target_domain) = row.target_domain.clone() else {
             return false;
         };
-        let content = crate::services::virtual_servers::nginx_content(&target_domain).await;
+        let Some(target_row) = find_row(&target_domain).await else {
+            return false;
+        };
+        let content = managed_content(&target_row).await;
         if content.is_empty() {
             return false;
         }
@@ -992,12 +1200,17 @@ pub async fn set_disabled(row: &VirtualServer, disabled: bool) -> bool {
         } else {
             add_server_name(&content, &row.domain)
         };
-        if !vs_run(&["write-nginx", &target_domain], Some(&updated)).await.0 {
+        if !write_web_content(&target_row, &updated).await {
             return false;
         }
     } else if has_feature(row, "web") {
         let state = if disabled { "disable" } else { "enable" };
-        if !vs_run(&["toggle-nginx", &row.domain, state], None).await.0 {
+        let cmd = match webserver_of(row).as_str() {
+            "caddy" => "toggle-caddy",
+            "apache" => "toggle-apache",
+            _ => "toggle-nginx",
+        };
+        if !vs_run(&[cmd, &row.domain, state], None).await.0 {
             return false;
         }
     }
@@ -1016,11 +1229,13 @@ pub fn delete_row(row: &VirtualServer) -> bool {
 
         match row.server_type.as_str() {
             "alias" => {
-                if let Some(target) = &row.target_domain {
-                    let content = crate::services::virtual_servers::nginx_content(target).await;
+                if let Some(target) = &row.target_domain
+                    && let Some(target_row) = find_row(target).await
+                {
+                    let content = managed_content(&target_row).await;
                     if !content.is_empty() {
                         let updated = remove_server_name(&content, &row.domain);
-                        let _ = vs_run(&["write-nginx", target], Some(&updated)).await;
+                        let _ = write_web_content(&target_row, &updated).await;
                     }
                 }
                 if has_feature(&row, "dns") {
@@ -1028,7 +1243,7 @@ pub fn delete_row(row: &VirtualServer) -> bool {
                 }
             }
             "subdomain" => {
-                let _ = vs_run(&["remove-nginx", &row.domain], None).await;
+                let _ = remove_web(&row).await;
                 if has_feature(&row, "web") {
                     let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
                 }
@@ -1038,7 +1253,7 @@ pub fn delete_row(row: &VirtualServer) -> bool {
                 let _ = vs_run(&["remove-path", &row.html_dir], None).await;
             }
             "subserver" => {
-                let _ = vs_run(&["remove-nginx", &row.domain], None).await;
+                let _ = remove_web(&row).await;
                 if has_feature(&row, "web") {
                     let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
                 }
@@ -1084,7 +1299,7 @@ async fn enable_ssl(row: &VirtualServer) -> bool {
     let mut updated = row.clone();
     updated.ssl_enabled = true;
     updated.ssl_expiry = if expiry.is_empty() { None } else { Some(expiry) };
-    if has_feature(row, "web") && !write_nginx(&updated).await {
+    if has_feature(row, "web") && !write_web(&updated).await {
         return false;
     }
     laravel::model::update!(updated {
@@ -1401,7 +1616,7 @@ fn insert_block(content: &str, block: &str) -> String {
 }
 
 pub async fn web_proxy(row: &VirtualServer, url: &str) -> bool {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     if content.is_empty() {
         return false;
     }
@@ -1432,7 +1647,7 @@ pub async fn web_proxy(row: &VirtualServer, url: &str) -> bool {
         return false;
     }
     let updated = format!("{}\n{}{}", &content[..block_start], inner, &content[idx - 1..]);
-    vs_run(&["write-nginx", &row.domain], Some(&updated)).await.0
+    write_web_content(row, &updated).await
 }
 
 pub async fn php_version(row: &VirtualServer, version: &str) -> bool {
@@ -1442,12 +1657,12 @@ pub async fn php_version(row: &VirtualServer, version: &str) -> bool {
         if !write_pool(&updated).await {
             return false;
         }
-        let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+        let content = managed_content(row).await;
         if !content.is_empty() {
             let old_socket = socket_path(&row.php_version, &row.pool_id);
             let new_socket = socket_path(version, &row.pool_id);
             let updated_content = content.replace(&old_socket, &new_socket);
-            if !vs_run(&["write-nginx", &row.domain], Some(&updated_content)).await.0 {
+            if !write_web_content(row, &updated_content).await {
                 return false;
             }
         }
@@ -1521,7 +1736,7 @@ pub async fn php_ini_set(row: &VirtualServer, directive: &str, value: &str) -> b
 }
 
 pub async fn redirects(row: &VirtualServer) -> Vec<RedirectInfo> {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     let mut result = Vec::new();
     for line in content.lines() {
         if let Some(path) = line.split("# rustmin-redirect-start").nth(1) {
@@ -1550,7 +1765,7 @@ pub async fn redirects(row: &VirtualServer) -> Vec<RedirectInfo> {
 }
 
 pub async fn redirect_create(row: &VirtualServer, path: &str, dest: &str, exact: bool) -> bool {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     if content.is_empty() {
         return false;
     }
@@ -1559,16 +1774,16 @@ pub async fn redirect_create(row: &VirtualServer, path: &str, dest: &str, exact:
         "\n\t# rustmin-redirect-start {path}\n\tlocation {location} {path} {{ return 301 {dest}; }}\n\t# rustmin-redirect-end"
     );
     let updated = insert_block(&content, &block);
-    vs_run(&["write-nginx", &row.domain], Some(&updated)).await.0
+    write_web_content(row, &updated).await
 }
 
 pub async fn redirect_delete(row: &VirtualServer, path: &str) -> bool {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     if content.is_empty() {
         return false;
     }
     let cleaned = remove_block_for_path(&content, "redirect", path);
-    vs_run(&["write-nginx", &row.domain], Some(&cleaned)).await.0
+    write_web_content(row, &cleaned).await
 }
 
 fn remove_block_for_path(content: &str, kind: &str, path: &str) -> String {
@@ -1593,7 +1808,7 @@ fn remove_block_for_path(content: &str, kind: &str, path: &str) -> String {
 }
 
 pub async fn proxies_list(row: &VirtualServer) -> Vec<ProxyInfo> {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     let mut result = Vec::new();
     for line in content.lines() {
         if let Some(path) = line.split("# rustmin-proxy-start").nth(1) {
@@ -1622,7 +1837,7 @@ pub async fn proxies_list(row: &VirtualServer) -> Vec<ProxyInfo> {
 }
 
 pub async fn proxy_create(row: &VirtualServer, path: &str, url: &str) -> bool {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     if content.is_empty() {
         return false;
     }
@@ -1631,16 +1846,16 @@ pub async fn proxy_create(row: &VirtualServer, path: &str, url: &str) -> bool {
         url.trim_end_matches('/')
     );
     let updated = insert_block(&content, &block);
-    vs_run(&["write-nginx", &row.domain], Some(&updated)).await.0
+    write_web_content(row, &updated).await
 }
 
 pub async fn proxy_delete(row: &VirtualServer, path: &str) -> bool {
-    let content = crate::services::virtual_servers::nginx_content(&row.domain).await;
+    let content = managed_content(row).await;
     if content.is_empty() {
         return false;
     }
     let cleaned = remove_block_for_path(&content, "proxy", path);
-    vs_run(&["write-nginx", &row.domain], Some(&cleaned)).await.0
+    write_web_content(row, &cleaned).await
 }
 
 // ---------- web apps native (WordPress) ----------
@@ -1804,7 +2019,10 @@ pub fn start_script(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_zone_records, remove_block_for_path, zone_template};
+    use super::{
+        WebServerStatus, parse_zone_records, remove_block_for_path, render_web_content, resolve_webserver,
+        zone_template,
+    };
 
     #[test]
     fn parses_zone_records() {
@@ -1818,6 +2036,62 @@ mod tests {
                 .iter()
                 .any(|r| r.record_type == "TXT" && r.value.contains("v=spf1"))
         );
+    }
+
+    fn status(id: &str, installed: bool, active: bool) -> WebServerStatus {
+        WebServerStatus {
+            id: id.to_string(),
+            label: id.to_string(),
+            unit: id.to_string(),
+            installed,
+            active,
+        }
+    }
+
+    #[test]
+    fn resolve_webserver_prefers_active_then_installed_choice() {
+        let statuses = vec![
+            status("nginx", true, false),
+            status("caddy", true, true),
+            status("apache", true, false),
+        ];
+        assert_eq!(resolve_webserver("", &statuses).as_deref(), Some("caddy"));
+        assert_eq!(resolve_webserver("nginx", &statuses).as_deref(), Some("nginx"));
+        assert_eq!(resolve_webserver("apache", &statuses).as_deref(), Some("apache"));
+
+        let both_active = vec![status("nginx", true, true), status("caddy", true, true)];
+        assert_eq!(resolve_webserver("", &both_active).as_deref(), Some("nginx"));
+
+        let none_installed = vec![status("nginx", false, false), status("caddy", false, false)];
+        assert_eq!(resolve_webserver("", &none_installed), None);
+        assert_eq!(resolve_webserver("caddy", &none_installed), None);
+        assert_eq!(resolve_webserver("bogus", &statuses), None);
+    }
+
+    #[test]
+    fn render_web_content_per_server() {
+        let nginx = "server {\n\tlisten 80;\n\tserver_name example.com www.example.com;\n\troot /home/example/public_html;\n\tlocation / { try_files $uri $uri/ =404; }\n\tlocation ~ \\.php(/|$) { fastcgi_pass unix:/run/php/php8.4-fpm-example.sock; }\n}\n";
+
+        let caddy = render_web_content("caddy", "", nginx).expect("renders");
+        assert!(caddy.contains("http://example.com"), "{caddy}");
+        assert!(
+            caddy.contains("php_fastcgi unix//run/php/php8.4-fpm-example.sock"),
+            "{caddy}"
+        );
+
+        let caddy_ip = render_web_content("caddy", "192.0.2.10", nginx).expect("renders");
+        assert!(caddy_ip.contains("\tbind 192.0.2.10"), "{caddy_ip}");
+
+        let apache = render_web_content("apache", "", nginx).expect("renders");
+        assert!(apache.contains("<VirtualHost *:80>"), "{apache}");
+        assert!(apache.contains("DocumentRoot /home/example/public_html"), "{apache}");
+        assert!(
+            apache.contains("proxy:unix:/run/php/php8.4-fpm-example.sock"),
+            "{apache}"
+        );
+
+        assert_eq!(render_web_content("nginx", "", nginx).expect("renders"), nginx);
+        assert!(render_web_content("bogus", "", nginx).is_err());
     }
 
     #[test]

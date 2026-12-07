@@ -14,6 +14,7 @@ pub struct VirtualServer {
     pub html_dir: String,
     pub ip_address: String,
     pub features: String,
+    pub webserver: String,
     pub description: String,
     pub php_version: String,
     pub php_mode: String,

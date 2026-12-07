@@ -17,6 +17,7 @@ interface VsInfo {
     created_on: string;
     ip_address: string;
     features: string[];
+    webserver: string;
     native: boolean;
     legacy: boolean;
     php_mode: string;
@@ -27,6 +28,14 @@ interface VsInfo {
     ssl_expiry: string;
     ssl_candidates: string;
     disabled: boolean;
+}
+
+interface WebServerStatus {
+    id: string;
+    label: string;
+    unit: string;
+    installed: boolean;
+    active: boolean;
 }
 
 interface FeatureDef {
@@ -106,6 +115,8 @@ interface Props {
     sslInfo: SslInfo | null;
     nginxPath: string;
     nginxContent: string;
+    webservers?: WebServerStatus[];
+    activeWebserver?: string | null;
 }
 
 const props = defineProps<Props>();
@@ -261,6 +272,21 @@ const createParent = ref('');
 const createTarget = ref('');
 const createAliasMode = ref('alias');
 const createFeatures = ref<string[]>(['web', 'dns', 'mail', 'mysql']);
+const createWebserver = ref(props.activeWebserver ?? props.webservers?.find((ws) => ws.installed)?.id ?? 'nginx');
+
+watch(
+    () => props.activeWebserver,
+    (value) => {
+        if (value) {
+            createWebserver.value = value;
+        }
+    },
+);
+
+const webserverLabel = computed(
+    () => props.webservers?.find((ws) => ws.id === createWebserver.value)?.label ?? createWebserver.value,
+);
+const noWebserverInstalled = computed(() => !(props.webservers ?? []).some((ws) => ws.installed));
 
 const featureChoices = computed(() =>
     props.features.filter((f) =>
@@ -319,6 +345,9 @@ async function submitCreate() {
         desc: createDesc.value,
         ip: createIp.value.trim(),
     });
+    if (createKind.value !== 'alias') {
+        body.append('webserver', createWebserver.value);
+    }
     for (const feature of createFeatures.value) {
         body.append('features', feature);
     }
@@ -1093,6 +1122,41 @@ const LOG_KINDS = [
                                 <span class="font-mono text-white/35">({{ feature.code }})</span>
                             </label>
                         </div>
+                        <div class="mt-4 max-w-sm">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">
+                                Web server
+                            </span>
+                            <select
+                                v-model="createWebserver"
+                                :disabled="noWebserverInstalled"
+                                class="glass-input text-xs"
+                            >
+                                <option
+                                    v-for="ws in props.webservers ?? []"
+                                    :key="ws.id"
+                                    :value="ws.id"
+                                    :disabled="!ws.installed"
+                                >
+                                    {{ ws.label }} —
+                                    {{
+                                        ws.active
+                                            ? 'aktif'
+                                            : ws.installed
+                                              ? 'terpasang (tidak aktif)'
+                                              : 'belum terpasang'
+                                    }}
+                                </option>
+                            </select>
+                            <p class="mt-1.5 text-xs text-white/40">
+                                Default terdeteksi dari web server yang sedang aktif<span v-if="props.activeWebserver">
+                                    ({{ props.activeWebserver }})</span
+                                >. Konfigurasi ditulis ke server pilihan; server yang tidak aktif tidak dinyalakan
+                                otomatis.
+                            </p>
+                            <p v-if="noWebserverInstalled" class="mt-1.5 text-xs text-rose-300">
+                                Tidak ada web server terpasang (Nginx/Caddy/Apache) di server ini.
+                            </p>
+                        </div>
                         <label class="mt-4 block max-w-sm">
                             <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">
                                 IP privat (opsional, kosong = shared)
@@ -1160,14 +1224,23 @@ const LOG_KINDS = [
                                 {{ createFeatures.join(', ') || '—' }}
                             </dd>
                         </div>
+                        <div v-if="createKind !== 'alias'" class="flex justify-between gap-4">
+                            <dt class="text-white/45">Web server</dt>
+                            <dd class="text-right text-xs text-white/70">
+                                {{ webserverLabel }}
+                                <span v-if="props.activeWebserver === createWebserver" class="text-emerald-300">
+                                    (aktif terdeteksi)
+                                </span>
+                            </dd>
+                        </div>
                         <div v-if="createIp.trim()" class="flex justify-between gap-4">
                             <dt class="text-white/45">IP privat</dt>
                             <dd class="font-mono text-white/85">{{ createIp.trim() }}</dd>
                         </div>
                     </dl>
                     <p class="mt-4 text-xs leading-relaxed text-white/40">
-                        Pembuatan berjalan di background lewat CLI Virtualmin dengan log langsung. DNS publik untuk
-                        domain baru perlu diarahkan ke IP server ini di registrar/provider DNS kamu.
+                        Pembuatan berjalan di background dengan log langsung. DNS publik untuk domain baru perlu
+                        diarahkan ke IP server ini di registrar/provider DNS kamu.
                     </p>
                     <div class="mt-5 flex justify-between">
                         <button
@@ -1183,7 +1256,7 @@ const LOG_KINDS = [
                             @click="
                                 askConfirm(
                                     'Buat virtual server?',
-                                    `Domain ${createDomain.trim()} akan dibuat di Virtualmin sekarang.`,
+                                    `Domain ${createDomain.trim()} akan dibuat sekarang.`,
                                     submitCreate,
                                 )
                             "
@@ -1211,6 +1284,13 @@ const LOG_KINDS = [
                         <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
                             <dt class="text-xs text-white/45">Tipe</dt>
                             <dd class="text-right text-xs text-white/75">{{ info.server_type }}</dd>
+                        </div>
+                        <div
+                            v-if="info.webserver"
+                            class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2"
+                        >
+                            <dt class="text-xs text-white/45">Web server</dt>
+                            <dd class="text-right font-mono text-xs text-white/75">{{ info.webserver }}</dd>
                         </div>
                         <div class="flex items-baseline justify-between gap-4 border-b border-white/5 pb-2">
                             <dt class="text-xs text-white/45">Username</dt>

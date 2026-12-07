@@ -821,7 +821,13 @@ fn to_caddy(sites: &[Site]) -> String {
             out.push_str(&format!("\treverse_proxy {}\n", proxy.trim_end_matches('/')));
         }
         if let Some(socket) = &site.php_socket {
-            out.push_str(&format!("\tphp_fastcgi {}\n", normalize_socket(socket)));
+            let normalized = normalize_socket(socket);
+            let upstream = if normalized.starts_with('/') {
+                format!("unix/{normalized}")
+            } else {
+                normalized
+            };
+            out.push_str(&format!("\tphp_fastcgi {upstream}\n"));
         }
         if let Some(try_files) = &site.try_files {
             out.push_str(&format!("\ttry_files {try_files}\n"));
@@ -1180,7 +1186,10 @@ mod tests {
         assert!(out.contains("example.com"), "{out}");
         assert!(out.contains("root * /home/example/public_html"), "{out}");
         assert!(out.contains("reverse_proxy /api/* http://127.0.0.1:3000"), "{out}");
-        assert!(out.contains("php_fastcgi /run/php/php8.4-fpm-example.sock"), "{out}");
+        assert!(
+            out.contains("php_fastcgi unix//run/php/php8.4-fpm-example.sock"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -1216,7 +1225,10 @@ mod tests {
         let sample = "<VirtualHost *:80>\n ServerName example.com\n DocumentRoot /home/example/public_html\n ProxyPass /api http://127.0.0.1:3000\n <FilesMatch \\.php$>\n SetHandler \"proxy:unix:/run/php/php8.4-fpm-example.sock|fcgi://localhost\"\n </FilesMatch>\n</VirtualHost>\n";
         let out = convert("apache", "caddy", sample).expect("converts");
         assert!(out.contains("example.com"), "{out}");
-        assert!(out.contains("php_fastcgi /run/php/php8.4-fpm-example.sock"), "{out}");
+        assert!(
+            out.contains("php_fastcgi unix//run/php/php8.4-fpm-example.sock"),
+            "{out}"
+        );
     }
 
     #[test]

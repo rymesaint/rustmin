@@ -131,6 +131,8 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
             diskUsage => disk_usage,
             nginxPath => vs::nginx_path(&selected),
             nginxContent => nginx_content,
+            webservers => vs::webserver_statuses(),
+            activeWebserver => vs::active_webserver(),
         },
     )
 }
@@ -155,6 +157,7 @@ pub struct CreateLiveForm {
     pub alias_mode: Option<String>,
     pub desc: Option<String>,
     pub ip: Option<String>,
+    pub webserver: Option<String>,
     pub features: Vec<String>,
 }
 
@@ -168,6 +171,7 @@ pub async fn create_live(session: Session, Valid(form): Valid<CreateLiveForm>) -
     let alias_mode = form.alias_mode.unwrap_or_default().trim().to_lowercase();
     let desc = form.desc.unwrap_or_default();
     let ip = form.ip.unwrap_or_default().trim().to_string();
+    let webserver = form.webserver.unwrap_or_default().trim().to_lowercase();
     let features: Vec<String> = form
         .features
         .iter()
@@ -190,10 +194,10 @@ pub async fn create_live(session: Session, Valid(form): Valid<CreateLiveForm>) -
                     message: "Username tidak valid atau password kurang dari 8 karakter.".to_string(),
                 }));
             }
-            vs::create_top(&domain, &user, &password, &desc, &features, &ip).await
+            vs::create_top(&domain, &user, &password, &desc, &features, &ip, &webserver).await
         }
         "subserver" => {
-            let started = vs::create_subserver(&parent, &domain, &features).await;
+            let started = vs::create_subserver(&parent, &domain, &features, &webserver).await;
             if started {
                 virtualmin::invalidate_cache();
                 vs::invalidate_info(&[&domain]);
@@ -201,7 +205,7 @@ pub async fn create_live(session: Session, Valid(form): Valid<CreateLiveForm>) -
             started
         }
         "subdomain" => {
-            let started = vs::create_subdomain(&parent, &domain, &features).await;
+            let started = vs::create_subdomain(&parent, &domain, &features, &webserver).await;
             if started {
                 virtualmin::invalidate_cache();
                 vs::invalidate_info(&[&domain]);

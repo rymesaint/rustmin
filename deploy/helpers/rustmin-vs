@@ -1,0 +1,550 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_domain() {
+  [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$ ]] && [ "${#1}" -le 253 ]
+}
+
+valid_user() {
+  [[ "${1:-}" =~ ^[a-z0-9_][a-z0-9_-]*$ ]] && getent passwd "$1" >/dev/null
+}
+
+valid_version() {
+  [[ "${1:-}" =~ ^[0-9]+\.[0-9]+$ ]] && [ -d "/etc/php/$1/fpm" ]
+}
+
+valid_pool_id() {
+  [[ "${1:-}" =~ ^[a-z0-9_][a-z0-9_-]*$ ]]
+}
+
+nginx_path() { printf '/etc/nginx/sites-available/%s.conf' "$1"; }
+zone_path() { printf '/var/lib/bind/%s.hosts' "$1"; }
+apache_path() { printf '/etc/apache2/sites-available/%s.conf' "$1"; }
+
+caddy_strip_section() {
+  awk -v b="# BEGIN rustmin:$2" -v e="# END rustmin:$2" '$0==b {s=1; next} $0==e {s=0; next} !s {print}' "$1" > "$3"
+}
+
+caddy_extract_section() {
+  awk -v b="# BEGIN rustmin:$2" -v e="# END rustmin:$2" '$0==b {s=1} s {print} $0==e {s=0}' "$1"
+}
+
+write_validated() {
+  local dest="$1" tmp backup
+  tmp=$(mktemp) || return 1
+  cat > "$tmp" || { rm -f "$tmp"; return 1; }
+  backup=""
+  if [ -f "$dest" ]; then
+    backup="$dest.bak.panel-$(date +%s)"
+    cp -a -- "$dest" "$backup" || { rm -f "$tmp"; return 1; }
+  fi
+  mkdir -p "$(dirname -- "$dest")"
+  if ! cat "$tmp" > "$dest"; then
+    [ -n "$backup" ] && cat "$backup" > "$dest"
+    rm -f "$tmp"
+    return 1
+  fi
+  rm -f "$tmp"
+  printf '%s' "$backup"
+}
+
+reload_web() {
+  local unit="$1"
+  if systemctl is-active --quiet "$unit" 2>/dev/null; then
+    systemctl reload "$unit" >/dev/null 2>&1 || systemctl restart "$unit" >/dev/null 2>&1 || true
+  fi
+}
+
+restore_backup() {
+  local dest="$1" backup="$2"
+  if [ -n "$backup" ] && [ -f "$backup" ]; then
+    cat "$backup" > "$dest"
+  else
+    rm -f -- "$dest"
+  fi
+}
+
+case "$cmd" in
+  write-nginx)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=$(nginx_path "$domain")
+    backup=$(write_validated "$dest") || exit 1
+    if ! nginx -t >/dev/null 2>&1; then
+      restore_backup "$dest" "$backup"
+      nginx -t >/dev/null 2>&1 || true
+      exit 1
+    fi
+    reload_web nginx
+    ;;
+  remove-nginx)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=$(nginx_path "$domain")
+    rm -f -- "$dest" "$dest.disabled"
+    nginx -t >/dev/null 2>&1 || exit 1
+    reload_web nginx
+    ;;
+  mv-nginx)
+    src_domain="${1:-}"; dst_domain="${2:-}"
+    valid_domain "$src_domain" || exit 1
+    valid_domain "$dst_domain" || exit 1
+    src=$(nginx_path "$src_domain"); dst=$(nginx_path "$dst_domain")
+    [ -f "$src" ] || exit 1
+    [ -e "$dst" ] && exit 1
+    mv -- "$src" "$dst" || exit 1
+    if ! nginx -t >/dev/null 2>&1; then
+      mv -- "$dst" "$src"
+      exit 1
+    fi
+    reload_web nginx
+    ;;
+  toggle-nginx)
+    domain="${1:-}"; state="${2:-}"
+    valid_domain "$domain" || exit 1
+    dest=$(nginx_path "$domain")
+    if [[ "$state" == "disable" ]]; then
+      [ -f "$dest" ] || exit 1
+      mv -- "$dest" "$dest.disabled" || exit 1
+    elif [[ "$state" == "enable" ]]; then
+      [ -f "$dest.disabled" ] || exit 1
+      mv -- "$dest.disabled" "$dest" || exit 1
+    else
+      exit 1
+    fi
+    if ! nginx -t >/dev/null 2>&1; then
+      exit 1
+    fi
+    reload_web nginx
+    ;;
+
+  write-caddy)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=/etc/caddy/Caddyfile
+    mkdir -p "$(dirname -- "$dest")"
+    body=$(mktemp) || exit 1
+    cat > "$body" || { rm -f "$body"; exit 1; }
+    bak=$(mktemp); had=0
+    if [ -f "$dest" ]; then cp -a -- "$dest" "$bak" && had=1; fi
+    new=$(mktemp) || { rm -f "$body" "$bak"; exit 1; }
+    if [ "$had" = 1 ]; then caddy_strip_section "$dest" "$domain" "$new"; fi
+    { printf '# BEGIN rustmin:%s\n' "$domain"; cat "$body"; printf '# END rustmin:%s\n' "$domain"; } >> "$new"
+    if ! install -m 0644 "$new" "$dest"; then
+      [ "$had" = 1 ] && cat "$bak" > "$dest"
+      rm -f "$body" "$bak" "$new"; exit 1
+    fi
+    if ! caddy validate --config "$dest" --adapter caddyfile >/dev/null 2>&1; then
+      if [ "$had" = 1 ]; then cat "$bak" > "$dest"; else rm -f -- "$dest"; fi
+      rm -f "$body" "$bak" "$new"; exit 1
+    fi
+    rm -f "$body" "$bak" "$new"
+    reload_web caddy
+    ;;
+  remove-caddy)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=/etc/caddy/Caddyfile
+    [ -f "$dest" ] || exit 0
+    new=$(mktemp) || exit 1
+    caddy_strip_section "$dest" "$domain" "$new"
+    install -m 0644 "$new" "$dest" || { rm -f "$new"; exit 1; }
+    rm -f "$new"
+    caddy validate --config "$dest" --adapter caddyfile >/dev/null 2>&1 || exit 1
+    reload_web caddy
+    ;;
+  mv-caddy)
+    src_domain="${1:-}"; dst_domain="${2:-}"
+    valid_domain "$src_domain" || exit 1
+    valid_domain "$dst_domain" || exit 1
+    dest=/etc/caddy/Caddyfile
+    [ -f "$dest" ] || exit 1
+    bak=$(mktemp); cp -a -- "$dest" "$bak" || { rm -f "$bak"; exit 1; }
+    body=$(mktemp); caddy_extract_section "$dest" "$src_domain" > "$body"
+    [ -s "$body" ] || { rm -f "$bak" "$body"; exit 1; }
+    new=$(mktemp) || { rm -f "$bak" "$body"; exit 1; }
+    caddy_strip_section "$dest" "$src_domain" "$new"
+    { printf '# BEGIN rustmin:%s\n' "$dst_domain"; sed "s/$src_domain/$dst_domain/g" "$body"; printf '# END rustmin:%s\n' "$dst_domain"; } >> "$new"
+    if ! install -m 0644 "$new" "$dest" || ! caddy validate --config "$dest" --adapter caddyfile >/dev/null 2>&1; then
+      cat "$bak" > "$dest"
+      rm -f "$bak" "$body" "$new"; exit 1
+    fi
+    rm -f "$bak" "$body" "$new"
+    reload_web caddy
+    ;;
+  toggle-caddy)
+    domain="${1:-}"; state="${2:-}"
+    valid_domain "$domain" || exit 1
+    dest=/etc/caddy/Caddyfile
+    disabled_dir=/etc/caddy/rustmin-disabled
+    disabled_file="$disabled_dir/$domain.Caddyfile"
+    if [[ "$state" == "disable" ]]; then
+      [ -f "$dest" ] || exit 1
+      mkdir -p "$disabled_dir" || exit 1
+      caddy_extract_section "$dest" "$domain" > "$disabled_file"
+      [ -s "$disabled_file" ] || { rm -f "$disabled_file"; exit 1; }
+      bak=$(mktemp); cp -a -- "$dest" "$bak" || { rm -f "$bak"; exit 1; }
+      new=$(mktemp) || { rm -f "$bak"; exit 1; }
+      caddy_strip_section "$dest" "$domain" "$new"
+      if ! install -m 0644 "$new" "$dest" || ! caddy validate --config "$dest" --adapter caddyfile >/dev/null 2>&1; then
+        cat "$bak" > "$dest"; rm -f "$bak" "$new" "$disabled_file"; exit 1
+      fi
+      rm -f "$bak" "$new"
+    elif [[ "$state" == "enable" ]]; then
+      [ -f "$disabled_file" ] || exit 1
+      mkdir -p "$(dirname -- "$dest")" || exit 1
+      bak=$(mktemp); had=0
+      if [ -f "$dest" ]; then cp -a -- "$dest" "$bak" && had=1; fi
+      new=$(mktemp) || { rm -f "$bak"; exit 1; }
+      if [ "$had" = 1 ]; then caddy_strip_section "$dest" "$domain" "$new"; fi
+      cat "$disabled_file" >> "$new"
+      if ! install -m 0644 "$new" "$dest" || ! caddy validate --config "$dest" --adapter caddyfile >/dev/null 2>&1; then
+        if [ "$had" = 1 ]; then cat "$bak" > "$dest"; else rm -f -- "$dest"; fi
+        rm -f "$bak" "$new"; exit 1
+      fi
+      rm -f "$bak" "$new" "$disabled_file"
+    else
+      exit 1
+    fi
+    reload_web caddy
+    ;;
+  write-apache)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=$(apache_path "$domain")
+    backup=$(write_validated "$dest") || exit 1
+    mkdir -p /etc/apache2/sites-enabled
+    ln -sf "../sites-available/$domain.conf" "/etc/apache2/sites-enabled/$domain.conf"
+    if ! apachectl configtest >/dev/null 2>&1; then
+      restore_backup "$dest" "$backup"
+      [ -z "$backup" ] && rm -f -- "/etc/apache2/sites-enabled/$domain.conf"
+      exit 1
+    fi
+    reload_web apache2
+    ;;
+  remove-apache)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=$(apache_path "$domain")
+    rm -f -- "$dest" "$dest.disabled" "/etc/apache2/sites-enabled/$domain.conf"
+    apachectl configtest >/dev/null 2>&1 || true
+    reload_web apache2
+    ;;
+  mv-apache)
+    src_domain="${1:-}"; dst_domain="${2:-}"
+    valid_domain "$src_domain" || exit 1
+    valid_domain "$dst_domain" || exit 1
+    src=$(apache_path "$src_domain"); dst=$(apache_path "$dst_domain")
+    [ -f "$src" ] || exit 1
+    [ -e "$dst" ] && exit 1
+    was_enabled=0; [ -L "/etc/apache2/sites-enabled/$src_domain.conf" ] && was_enabled=1
+    mv -- "$src" "$dst" || exit 1
+    rm -f -- "/etc/apache2/sites-enabled/$src_domain.conf"
+    if [ "$was_enabled" = 1 ]; then ln -sf "../sites-available/$dst_domain.conf" "/etc/apache2/sites-enabled/$dst_domain.conf"; fi
+    if ! apachectl configtest >/dev/null 2>&1; then
+      rm -f -- "/etc/apache2/sites-enabled/$dst_domain.conf"
+      mv -- "$dst" "$src"
+      [ "$was_enabled" = 1 ] && ln -sf "../sites-available/$src_domain.conf" "/etc/apache2/sites-enabled/$src_domain.conf"
+      exit 1
+    fi
+    reload_web apache2
+    ;;
+  toggle-apache)
+    domain="${1:-}"; state="${2:-}"
+    valid_domain "$domain" || exit 1
+    dest=$(apache_path "$domain")
+    if [[ "$state" == "disable" ]]; then
+      [ -f "$dest" ] || exit 1
+      mv -- "$dest" "$dest.disabled" || exit 1
+      rm -f -- "/etc/apache2/sites-enabled/$domain.conf"
+    elif [[ "$state" == "enable" ]]; then
+      [ -f "$dest.disabled" ] || exit 1
+      mv -- "$dest.disabled" "$dest" || exit 1
+      mkdir -p /etc/apache2/sites-enabled
+      ln -sf "../sites-available/$domain.conf" "/etc/apache2/sites-enabled/$domain.conf"
+    else
+      exit 1
+    fi
+    apachectl configtest >/dev/null 2>&1 || exit 1
+    reload_web apache2
+    ;;
+  write-zone)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dest=$(zone_path "$domain")
+    backup=$(write_validated "$dest") || exit 1
+    if ! named-checkzone "$domain" "$dest" >/dev/null 2>&1; then
+      restore_backup "$dest" "$backup"
+      exit 1
+    fi
+    systemctl reload-or-restart named 2>/dev/null || rndc reload 2>/dev/null || true
+    ;;
+  remove-zone)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    rm -f -- "$(zone_path "$domain")"
+    systemctl reload-or-restart named 2>/dev/null || rndc reload 2>/dev/null || true
+    ;;
+  read-zone)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    file=$(zone_path "$domain")
+    [ -f "$file" ] || exit 1
+    cat -- "$file"
+    ;;
+  write-pool)
+    pool_id="${1:-}"; version="${2:-}"
+    valid_pool_id "$pool_id" || exit 1
+    valid_version "$version" || exit 1
+    dest="/etc/php/$version/fpm/pool.d/rustmin-$pool_id.conf"
+    backup=$(write_validated "$dest") || exit 1
+    if ! "php-fpm$version" -t >/dev/null 2>&1; then
+      restore_backup "$dest" "$backup"
+      exit 1
+    fi
+    systemctl reload "php${version}-fpm" 2>/dev/null || systemctl restart "php${version}-fpm" 2>/dev/null || true
+    ;;
+  remove-pool)
+    pool_id="${1:-}"; version="${2:-}"
+    valid_pool_id "$pool_id" || exit 1
+    valid_version "$version" || exit 1
+    rm -f -- "/etc/php/$version/fpm/pool.d/rustmin-$pool_id.conf"
+    systemctl reload "php${version}-fpm" 2>/dev/null || systemctl restart "php${version}-fpm" 2>/dev/null || true
+    ;;
+  reload-fpm)
+    version="${1:-}"; valid_version "$version" || exit 1
+    systemctl reload "php${version}-fpm" 2>/dev/null || systemctl restart "php${version}-fpm" 2>/dev/null
+    ;;
+  mkdirs)
+    user="${1:-}"; shift || true
+    valid_user "$user" || exit 1
+    grp=$(id -gn "$user")
+    for dir in "$@"; do
+      [[ "$dir" == /home/"$user"/* ]] || exit 1
+      install -d -o "$user" -g "$grp" -m 0755 -- "$dir" || exit 1
+    done
+    ;;
+  copy-home)
+    src="${1:-}"; dst="${2:-}"
+    [[ "$src" == /home/* ]] && [[ "$dst" == /home/* ]] || exit 1
+    [[ "$src" != *".."* && "$dst" != *".."* ]] || exit 1
+    [ -d "$src" ] || exit 1
+    mkdir -p -- "$dst" || exit 1
+    rsync -a -- "$src/" "$dst/"
+    ;;
+  remove-path)
+    path="${1:-}"
+    case "$path" in
+      /home/*/public_html|/home/*/*)
+        [[ "$path" != *".."* ]] || exit 1
+        ;;
+      /etc/ssl/rustmin/*)
+        [[ "$path" =~ ^/etc/ssl/rustmin/[A-Za-z0-9.-]+$ ]] || exit 1
+        ;;
+      *) exit 1 ;;
+    esac
+    case "$path" in
+      /|/home|/etc|/etc/ssl|/etc/ssl/rustmin) exit 1 ;;
+    esac
+    rm -rf -- "$path"
+    ;;
+  ssl-write)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    dir="/etc/ssl/rustmin/$domain"
+    install -d -m 0700 -- "$dir" || exit 1
+    cert_tmp="$dir/.cert.tmp.$$"; key_tmp="$dir/.key.tmp.$$"; chain_tmp="$dir/.chain.tmp.$$"
+    trap 'rm -f "$cert_tmp" "$key_tmp" "$chain_tmp"' EXIT
+    : > "$cert_tmp"; : > "$key_tmp"; : > "$chain_tmp"
+    section="cert"
+    while IFS= read -r line; do
+      case "$line" in
+        "===KEY===") section="key" ;;
+        "===CHAIN===") section="chain" ;;
+        *)
+          case "$section" in
+            cert) printf '%s\n' "$line" >> "$cert_tmp" ;;
+            key) printf '%s\n' "$line" >> "$key_tmp" ;;
+            chain) printf '%s\n' "$line" >> "$chain_tmp" ;;
+          esac
+          ;;
+      esac
+    done
+    grep -q "BEGIN CERTIFICATE" "$cert_tmp" || exit 1
+    grep -q "PRIVATE KEY" "$key_tmp" || exit 1
+    cat "$cert_tmp" > "$dir/ssl.cert"
+    cat "$key_tmp" > "$dir/ssl.key"
+    chmod 0644 "$dir/ssl.cert"
+    chmod 0600 "$dir/ssl.key"
+    if [ -s "$chain_tmp" ]; then
+      cat "$chain_tmp" > "$dir/ssl.chain"
+      chmod 0644 "$dir/ssl.chain"
+      cat "$cert_tmp" "$chain_tmp" > "$dir/ssl.combined"
+    else
+      rm -f "$dir/ssl.chain"
+      cp "$dir/ssl.cert" "$dir/ssl.combined"
+    fi
+    chmod 0644 "$dir/ssl.combined"
+    ;;
+  ssl-selfsigned)
+    domain="${1:-}"; cn="${2:-}"; org="${3:-}"; ou="${4:-}"; country="${5:-}"; state="${6:-}"; locality="${7:-}"; email="${8:-}"; sans="${9:-}"
+    valid_domain "$domain" || exit 1
+    dir="/etc/ssl/rustmin/$domain"
+    install -d -m 0700 -- "$dir" || exit 1
+    clean() { printf '%s' "$1" | tr '/\n\r' '   ' | tr -s ' '; }
+    subj="/CN=$(clean "$cn")"
+    [ -n "$org" ] && subj="$subj/O=$(clean "$org")"
+    [ -n "$ou" ] && subj="$subj/OU=$(clean "$ou")"
+    [ -n "$country" ] && subj="$subj/C=$(clean "$country")"
+    [ -n "$state" ] && subj="$subj/ST=$(clean "$state")"
+    [ -n "$locality" ] && subj="$subj/L=$(clean "$locality")"
+    [ -n "$email" ] && subj="$subj/emailAddress=$(clean "$email")"
+    args=(-x509 -nodes -days 825 -newkey rsa:2048 -keyout "$dir/ssl.key" -out "$dir/ssl.cert" -subj "$subj")
+    if [ -n "$sans" ]; then
+      args+=(-addext "subjectAltName=$sans")
+    fi
+    openssl req "${args[@]}" >/dev/null 2>&1 || exit 1
+    chmod 0600 "$dir/ssl.key"
+    chmod 0644 "$dir/ssl.cert"
+    cp "$dir/ssl.cert" "$dir/ssl.combined"
+    chmod 0644 "$dir/ssl.combined"
+    rm -f "$dir/ssl.chain"
+    ;;
+  ssl-csr)
+    domain="${1:-}"; cn="${2:-}"; org="${3:-}"; ou="${4:-}"; country="${5:-}"; state="${6:-}"; locality="${7:-}"; email="${8:-}"; sans="${9:-}"
+    valid_domain "$domain" || exit 1
+    dir="/etc/ssl/rustmin/$domain"
+    install -d -m 0700 -- "$dir" || exit 1
+    clean() { printf '%s' "$1" | tr '/\n\r' '   ' | tr -s ' '; }
+    subj="/CN=$(clean "$cn")"
+    [ -n "$org" ] && subj="$subj/O=$(clean "$org")"
+    [ -n "$ou" ] && subj="$subj/OU=$(clean "$ou")"
+    [ -n "$country" ] && subj="$subj/C=$(clean "$country")"
+    [ -n "$state" ] && subj="$subj/ST=$(clean "$state")"
+    [ -n "$locality" ] && subj="$subj/L=$(clean "$locality")"
+    [ -n "$email" ] && subj="$subj/emailAddress=$(clean "$email")"
+    args=(-new -nodes -newkey rsa:2048 -keyout "$dir/ssl.key" -out "$dir/ssl.csr" -subj "$subj")
+    if [ -n "$sans" ]; then
+      args+=(-addext "subjectAltName=$sans")
+    fi
+    openssl req "${args[@]}" >/dev/null 2>&1 || exit 1
+    chmod 0600 "$dir/ssl.key"
+    chmod 0644 "$dir/ssl.csr"
+    ;;
+  ssl-certbot)
+    domain="${1:-}"; user="${2:-}"; email="${3:-}"
+    shift 3 || true
+    valid_domain "$domain" || exit 1
+    valid_user "$user" || exit 1
+    command -v certbot >/dev/null 2>&1 || exit 1
+    [ "$#" -ge 1 ] || exit 1
+    for name in "$@"; do
+      valid_domain "$name" || exit 1
+    done
+    webroot="/home/$user/public_html"
+    [ -d "$webroot" ] || exit 1
+    cb_args=(certonly --webroot -w "$webroot" --non-interactive --agree-tos --keep-until-expiring)
+    if [ -n "$email" ]; then
+      cb_args+=(--email "$email")
+    else
+      cb_args+=(--register-unsafely-without-email)
+    fi
+    for name in "$@"; do
+      cb_args+=(-d "$name")
+    done
+    certbot "${cb_args[@]}" >/dev/null 2>&1 || exit 1
+    dir="/etc/ssl/rustmin/$domain"
+    install -d -m 0700 -- "$dir" || exit 1
+    cp "/etc/letsencrypt/live/$domain/fullchain.pem" "$dir/ssl.cert" || exit 1
+    cp "/etc/letsencrypt/live/$domain/privkey.pem" "$dir/ssl.key" || exit 1
+    cp "/etc/letsencrypt/live/$domain/fullchain.pem" "$dir/ssl.combined" || exit 1
+    chmod 0644 "$dir/ssl.cert" "$dir/ssl.combined"
+    chmod 0600 "$dir/ssl.key"
+    ;;
+  ssl-remove)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    rm -rf -- "/etc/ssl/rustmin/$domain"
+    ;;
+  wp-install)
+    user="${1:-}"; target_dir="${2:-}"; db_name="${3:-}"; db_user="${4:-}"
+    valid_user "$user" || exit 1
+    [[ "$target_dir" == /home/"$user"/public_html* ]] || exit 1
+    [[ "$target_dir" != *".."* ]] || exit 1
+    [[ "$db_name" =~ ^[A-Za-z0-9_]+$ ]] || exit 1
+    [[ "$db_user" =~ ^[a-z0-9_]+$ ]] || exit 1
+    IFS= read -r db_pass || exit 1
+    grp=$(id -gn "$user")
+    work=$(mktemp -d) || exit 1
+    trap 'rm -rf "$work"' EXIT
+    echo "[wordpress] Mengunduh WordPress terbaru…"
+    curl -fsSL -o "$work/wp.tar.gz" https://wordpress.org/latest.tar.gz || exit 1
+    tar -xzf "$work/wp.tar.gz" -C "$work" || exit 1
+    [ -d "$work/wordpress" ] || exit 1
+    mkdir -p -- "$target_dir" || exit 1
+    rsync -a -- "$work/wordpress/" "$target_dir/" || exit 1
+    echo "[wordpress] Mengambil garam keamanan…"
+    curl -fsSL -o "$work/salts.txt" https://api.wordpress.org/secret-key/1.1/salt/ || exit 1
+    python3 - "$target_dir/wp-config-sample.php" "$target_dir/wp-config.php" "$db_name" "$db_user" "$db_pass" "$work/salts.txt" <<'PYEOF'
+import pathlib
+import sys
+
+sample, dest, db_name, db_user, db_pass, salts_path = sys.argv[1:7]
+text = pathlib.Path(sample).read_text()
+password_repr = "'" + db_pass.replace("\\", "\\\\").replace("'", "\\'") + "'"
+text = text.replace("database_name_here", db_name)
+text = text.replace("username_here", db_user)
+text = text.replace("password_here", db_pass)
+salts = pathlib.Path(salts_path).read_text().strip().splitlines()
+lines = text.splitlines()
+salt_lines = [line for line in salts if line.strip()]
+out = []
+idx = 0
+for line in lines:
+    if "put your unique phrase here" in line and idx < len(salt_lines):
+        out.append(salt_lines[idx])
+        idx += 1
+    else:
+        out.append(line)
+pathlib.Path(dest).write_text("\n".join(out) + "\n")
+PYEOF
+    [ -f "$target_dir/wp-config.php" ] || exit 1
+    chown -R "$user:$grp" "$target_dir" || exit 1
+    echo "[wordpress] Selesai. Buka situsnya untuk menyelesaikan instalasi."
+    ;;
+  ls-home)
+    user="${1:-}"; rel="${2:-.}"
+    valid_user "$user" || exit 1
+    [[ "$rel" != *".."* ]] || exit 1
+    base="/home/$user"
+    if [[ "$rel" != "." ]]; then
+      [[ "$rel" == /* ]] && exit 1
+      base="/home/$user/$rel"
+    fi
+    [ -d "$base" ] || exit 1
+    find "$base" -maxdepth 2 -name wp-config.php 2>/dev/null
+    ;;
+  cat-file)
+    path="${1:-}"
+    [[ "$path" == /* ]] || exit 1
+    [[ "$path" != *".."* ]] || exit 1
+    case "$path" in
+      /etc/shadow|/etc/gshadow|/etc/shadow-|/etc/gshadow-) exit 1 ;;
+    esac
+    [ -f "$path" ] || exit 1
+    size=$(stat -c %s -- "$path") || exit 1
+    [ "$size" -le 262144 ] || exit 1
+    cat -- "$path"
+    ;;
+  mv-path)
+    src="${1:-}"; dst="${2:-}"
+    [[ "$src" == /etc/ssl/rustmin/* && "$dst" == /etc/ssl/rustmin/* ]] || exit 1
+    [[ "$src" != *".."* && "$dst" != *".."* ]] || exit 1
+    [ -d "$src" ] || exit 1
+    mv -- "$src" "$dst"
+    ;;
+  read-home)
+    user="${1:-}"; rel="${2:-}"
+    valid_user "$user" || exit 1
+    [[ "$rel" == /* ]] && exit 1
+    [[ "$rel" != *".."* ]] || exit 1
+    file="/home/$user/$rel"
+    [ -f "$file" ] || exit 1
+    cat -- "$file"
+    ;;
+  *)
+    exit 1
+    ;;
+esac
