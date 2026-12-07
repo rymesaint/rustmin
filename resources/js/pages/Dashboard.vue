@@ -169,10 +169,15 @@ function usageText(usage: Usage): string {
 }
 
 function serviceControl(service: ServiceStatus, action: string) {
+    const webServers = ['nginx', 'apache2', 'caddy'];
     const message =
-        action === 'stop'
-            ? `Stop layanan "${service.name}"? Website dan layanan terkait mungkin berhenti merespons.`
-            : `${capitalize(action)} layanan "${service.name}"?`;
+        action === 'stop' && service.name === 'nginx'
+            ? `Stop layanan "nginx"? PERINGATAN: RustMin tetap berjalan di 127.0.0.1:8444, tetapi panel TIDAK bisa diakses lewat domain sampai nginx menyala lagi.`
+            : action === 'stop'
+              ? `Stop layanan "${service.name}"? Website dan layanan terkait mungkin berhenti merespons.`
+              : action === 'start' && webServers.includes(service.name)
+                ? `${capitalize(action)} layanan "${service.name}"? Panel akan memeriksa webserver lain dan port 80/443 lebih dulu — start ditolak bila bentrok.`
+                : `${capitalize(action)} layanan "${service.name}"?`;
 
     if (!window.confirm(message)) {
         return;

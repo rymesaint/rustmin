@@ -43,6 +43,64 @@ pub fn allowed(name: &str) -> bool {
     SERVICES.contains(&name)
 }
 
+pub const WEB_SERVERS: [&str; 3] = ["nginx", "apache2", "caddy"];
+
+pub fn ports_busy(ss_output: &str) -> bool {
+    ss_output.lines().any(|line| {
+        let local = line.split_whitespace().nth(3).unwrap_or_default();
+        matches!(local.rsplit(':').next(), Some("80") | Some("443"))
+    })
+}
+
+pub fn conflict_message(service: &str, target_active: bool, others_active: &[&str], busy: bool) -> Option<String> {
+    if target_active || !WEB_SERVERS.contains(&service) {
+        return None;
+    }
+    if !others_active.is_empty() && busy {
+        return Some(format!(
+            "{} masih berjalan dan memakai port 80/443. Hentikan dulu {} sebelum menyalakan {}.",
+            others_active.join(", "),
+            others_active.join(", "),
+            service
+        ));
+    }
+    if busy {
+        return Some(
+            "Port 80/443 sudah dipakai proses lain di server ini. Cari prosesnya (ss -tlnp) lalu hentikan, baru nyalakan webserver."
+                .to_string(),
+        );
+    }
+    None
+}
+
+/// Deteksi bentrok sebelum menyalakan webserver: webserver lain yang sedang
+/// aktif dan/atau port 80/443 yang sudah terpakai proses lain.
+pub async fn webserver_conflict(service: &str) -> Option<String> {
+    if !WEB_SERVERS.contains(&service) {
+        return None;
+    }
+
+    let all = statuses().await;
+    let target_active = all.iter().find(|s| s.name == service).is_some_and(|s| s.active);
+    if target_active {
+        return None;
+    }
+    let others: Vec<&str> = WEB_SERVERS
+        .iter()
+        .filter(|name| **name != service && all.iter().any(|s| s.name == **name && s.active))
+        .copied()
+        .collect();
+
+    let ss_out = Command::new("ss")
+        .args(["-tln"])
+        .output()
+        .await
+        .map(|out| String::from_utf8_lossy(&out.stdout).to_string())
+        .unwrap_or_default();
+
+    conflict_message(service, target_active, &others, ports_busy(&ss_out))
+}
+
 pub fn allowed_names() -> &'static [&'static str] {
     &SERVICES
 }
@@ -87,4 +145,35 @@ pub async fn control(name: &str, action: &str) -> bool {
         .await
         .map(|status| status.success())
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{conflict_message, ports_busy};
+
+    const SS_SAMPLE: &str = "State Recv-Q Send-Q Local Address:Port Peer Address:Port\nLISTEN 0 511 0.0.0.0:80 0.0.0.0:*\nLISTEN 0 4096 127.0.0.1:8444 0.0.0.0:*\nLISTEN 0 511 [::]:443 [::]:*\n";
+
+    #[test]
+    fn detects_busy_web_ports_only() {
+        assert!(ports_busy(SS_SAMPLE));
+        assert!(!ports_busy("LISTEN 0 4096 127.0.0.1:8444 0.0.0.0:*\n"));
+        assert!(!ports_busy(""));
+    }
+
+    #[test]
+    fn builds_conflict_messages() {
+        assert!(
+            conflict_message("caddy", false, &["nginx"], true)
+                .unwrap()
+                .contains("nginx")
+        );
+        assert!(
+            conflict_message("apache2", false, &[], true)
+                .unwrap()
+                .contains("Port 80/443")
+        );
+        assert!(conflict_message("nginx", true, &["apache2"], true).is_none());
+        assert!(conflict_message("nginx", false, &["apache2"], false).is_none());
+        assert!(conflict_message("redis-server", false, &["nginx"], true).is_none());
+    }
 }

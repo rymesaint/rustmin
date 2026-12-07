@@ -52,6 +52,14 @@ pub async fn control(
         invalid!(action => "Layanan tersebut tidak dapat dikontrol dari panel.");
     }
 
+    if matches!(form.action, Action::Start)
+        && let Some(conflict) = service_control::webserver_conflict(&service).await
+    {
+        let user = session.get::<String>("panel_username").unwrap_or_default();
+        tracing::info!(service = %service, user, blocked = true, "service start blocked by webserver conflict");
+        invalid!(action => conflict);
+    }
+
     let ok = service_control::control(&service, form.action.as_str()).await;
 
     let user = session.get::<String>("panel_username").unwrap_or_default();
