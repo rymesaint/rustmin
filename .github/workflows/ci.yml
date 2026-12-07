@@ -35,6 +35,8 @@ jobs:
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            # Test-only key so crypt/hash behave identically across app instances in tests.
+            APP_KEY: base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
         steps:
             - uses: actions/checkout@v7
 

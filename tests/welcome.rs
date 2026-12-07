@@ -465,7 +465,7 @@ async fn the_bandwidth_metrics_endpoint_responds(app: Application) {
         .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
-        .assert_see("eth0");
+        .assert_see("\"name\":\"lo\"");
 }
 
 #[laravel::test]
