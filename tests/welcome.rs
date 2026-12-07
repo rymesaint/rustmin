@@ -618,7 +618,7 @@ async fn a_totp_user_must_complete_the_second_factor(app: Application) {
     let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
     let encrypted = laravel::crypt::encrypt_string(secret).expect("secret encrypts");
 
-    let user = laravel::model::create!(app::models::PanelUser {
+    laravel::model::create!(app::models::PanelUser {
         username: "admin",
         name: "admin",
         role: "admin",
@@ -632,27 +632,17 @@ async fn a_totp_user_must_complete_the_second_factor(app: Application) {
     .expect("panel user created");
 
     // Password yang benar mengarah ke langkah kedua, bukan langsung masuk.
-    app.post("/login")
+    let login_response = app
+        .post("/login")
         .form([("username", "admin"), ("password", "sup3r-secret")])
-        .await
-        .assert_redirect_to("/login/two-factor");
+        .await;
+    login_response.assert_redirect_to("/login/two-factor");
 
-    #[derive(serde::Serialize)]
-    struct Pending {
-        user_id: u64,
-        attempts: u8,
-    }
-    let pending = laravel::crypt::encrypt(Pending {
-        user_id: user.id,
-        attempts: 0,
-    })
-    .expect("pending encrypts");
-
-    let code =
-        app::services::totp::totp_at(secret, app::services::totp::now_timestamp(), 6).expect("totp code generates");
-
+    let code = app::services::totp::totp_at(secret, app::services::totp::now_timestamp(), 6)
+        .expect("totp code generates");
+    // Bawa cookie sesi dari respons login agar sesi pending TOTP terbawa.
     app.post("/login/two-factor")
-        .with_session(json!({ "pending_login": pending }))
+        .with_cookies_from(&login_response)
         .form([("twofactor", code.as_str())])
         .await
         .assert_redirect_to("/");

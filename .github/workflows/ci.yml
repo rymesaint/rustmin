@@ -54,6 +54,12 @@ jobs:
             - name: Lint
               run: cargo clippy --all-targets -- -D warnings
 
+            - name: Create test env
+              # for_testing() generates a fresh APP_KEY per application instance
+              # unless one is present in .env/.env.testing, which would make
+              # encryption in tests differ from the handler's encrypter.
+              run: echo "APP_KEY=$APP_KEY" > .env.testing
+
             - name: Test
               run: cargo test
 
