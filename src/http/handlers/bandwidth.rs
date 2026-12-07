@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::services::{bandwidth, system};
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 pub async fn show(session: Session) -> Page {

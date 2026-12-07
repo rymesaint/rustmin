@@ -18,7 +18,7 @@ pub async fn index(session: Session) -> Page {
     inertia::render(
         "Servers",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             modules => server_modules::modules().await,
             awstats_domains => server_modules::awstats_domains(),
@@ -58,7 +58,7 @@ pub async fn show(
     Ok(inertia::render(
         "ServerModule",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             module,
             setup_log_exists => server_modules::setup_log_path(&module_id)
@@ -80,7 +80,7 @@ pub struct SaveConfig {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 async fn known_config_path(path: &str) -> bool {
@@ -295,7 +295,7 @@ pub async fn awstats_show(session: Session) -> Page {
     inertia::render(
         "Awstats",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             domains => server_modules::awstats_domains(),
             reports => awstats_reports(),

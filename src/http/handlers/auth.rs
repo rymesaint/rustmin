@@ -1,23 +1,20 @@
-use laravel::config::Section;
 use laravel::crypt;
+use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 
-use crate::config::services::Webmin;
 use crate::models::PanelUser;
-use crate::services::settings;
-use crate::services::webmin::{self, LoginOutcome};
+use crate::services::{settings, totp};
 
 const PENDING_LOGIN: &str = "pending_login";
 const MAX_TWO_FACTOR_ATTEMPTS: u8 = 5;
 
 #[derive(Serialize, Deserialize)]
 struct PendingLogin {
-    username: String,
-    password: String,
+    user_id: u64,
     attempts: u8,
 }
 
@@ -27,7 +24,7 @@ pub struct Login {
     #[validate(required, max_length(255))]
     pub username: String,
     #[validate(required)]
-    pub password: String,
+    pub password: Password,
 }
 
 #[laravel::input]
@@ -41,33 +38,23 @@ pub async fn show() -> Page {
     inertia::render("auth/Login", props! {})
 }
 
-pub async fn login(webmin: Section<Webmin>, session: Session, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
-    match webmin::verify_login(&webmin, &form.username, &form.password, None).await? {
-        LoginOutcome::Success => {
-            if settings::require_2fa().await && !settings::user_has_totp(&form.username).await {
-                invalid!(username => "Akun ini wajib memakai 2FA, tetapi belum mengaktifkannya. Aktifkan TOTP dulu di pengaturan akun server, atau nonaktifkan kewajiban 2FA di Pengaturan.");
-            }
+pub async fn login(session: Session, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
+    let username = form.username.trim().to_string();
+    let user = PanelUser::first_where(PanelUser::username.eq(&username)).await?;
 
-            sign_in(&session, &form.username).await
-        }
-        LoginOutcome::TwoFactorRequired => {
-            let pending = PendingLogin {
-                username: form.username,
-                password: form.password,
-                attempts: 0,
-            };
+    let password_ok = match &user {
+        Some(user) => match &user.password_hash {
+            Some(hash) => hash::check(&form.password, hash).await,
+            None => false,
+        },
+        None => false,
+    };
 
-            session.put(PENDING_LOGIN, crypt::encrypt(pending)?);
-
-            Ok(Redirect::to("/login/two-factor"))
-        }
-        LoginOutcome::Unavailable => {
-            invalid!(username => "Server autentikasi tidak merespons. Coba lagi sebentar lagi.")
-        }
-        LoginOutcome::InvalidCredentials => {
-            invalid!(username => "Username atau password salah.")
-        }
+    if !password_ok {
+        invalid!(password => "Username atau password salah.");
     }
+
+    sign_in(&session, user.expect("signed-in user exists")).await
 }
 
 pub async fn show_two_factor(session: Session) -> laravel::Result<Response> {
@@ -78,38 +65,74 @@ pub async fn show_two_factor(session: Session) -> laravel::Result<Response> {
     Ok(inertia::render("auth/TwoFactor", props! {}).into_response())
 }
 
-pub async fn verify_two_factor(
-    webmin: Section<Webmin>,
-    session: Session,
-    Valid(form): Valid<TwoFactor>,
-) -> laravel::Result<Redirect> {
+pub async fn verify_two_factor(session: Session, Valid(form): Valid<TwoFactor>) -> laravel::Result<Redirect> {
     let Some(encrypted) = session.get::<String>(PENDING_LOGIN) else {
         return Ok(Redirect::to("/login"));
     };
 
     let mut pending: PendingLogin = crypt::decrypt(&encrypted)?;
 
-    let outcome = webmin::verify_login(&webmin, &pending.username, &pending.password, Some(&form.twofactor)).await?;
-
-    if let LoginOutcome::Success = outcome {
+    let Some(user) = PanelUser::first_where(PanelUser::id.eq(pending.user_id)).await? else {
         session.forget(PENDING_LOGIN);
+        return Ok(Redirect::to("/login"));
+    };
 
-        return sign_in(&session, &pending.username).await;
-    }
-
-    if let LoginOutcome::Unavailable = outcome {
-        invalid!(twofactor => "Server autentikasi tidak merespons. Coba lagi sebentar lagi.");
+    let code = form.twofactor.trim().to_string();
+    if verify_second_factor(&user, &code).await {
+        session.forget(PENDING_LOGIN);
+        return sign_in(&session, user).await;
     }
 
     pending.attempts += 1;
-
     if pending.attempts >= MAX_TWO_FACTOR_ATTEMPTS {
         session.forget(PENDING_LOGIN);
     } else {
         session.put(PENDING_LOGIN, crypt::encrypt(pending)?);
     }
 
-    invalid!(twofactor => "Kode 2FA salah atau kedaluwarsa.")
+    invalid!(twofactor => "Kode salah atau kedaluwarsa.")
+}
+
+async fn verify_second_factor(user: &PanelUser, code: &str) -> bool {
+    if user.totp_enabled
+        && let Some(encrypted_secret) = &user.totp_secret
+        && let Ok(secret) = crypt::decrypt_string(encrypted_secret)
+        && totp::verify_code(&secret, code, totp::now_timestamp())
+    {
+        return true;
+    }
+
+    // Recovery code: cocokkan dengan hash yang tersimpan, lalu hanguskan.
+    let Some(stored) = &user.totp_recovery_hashes else {
+        return false;
+    };
+    let normalized = code.trim().to_uppercase().replace(['-', ' '], "");
+    for line in stored.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if hash::check(normalized.as_str(), line).await {
+            let remaining: Vec<&str> = stored
+                .lines()
+                .map(str::trim)
+                .filter(|candidate| !candidate.is_empty() && *candidate != line)
+                .collect();
+            let mut user = user.clone();
+            let joined = if remaining.is_empty() {
+                None
+            } else {
+                Some(remaining.join("\n"))
+            };
+            let _ = update!(user {
+                totp_recovery_hashes: joined
+            })
+            .await;
+            return true;
+        }
+    }
+
+    false
 }
 
 pub async fn logout(session: Session) -> laravel::Result<Redirect> {
@@ -118,18 +141,19 @@ pub async fn logout(session: Session) -> laravel::Result<Redirect> {
     Ok(Redirect::to("/login"))
 }
 
-async fn sign_in(session: &Session, username: &str) -> laravel::Result<Redirect> {
-    let user = match PanelUser::first_where(PanelUser::username.eq(username)).await? {
-        Some(user) => user,
-        None => {
-            create!(PanelUser {
-                username: username,
-                name: username,
-                role: "admin",
-            })
-            .await?
-        }
-    };
+pub async fn sign_in(session: &Session, user: PanelUser) -> laravel::Result<Redirect> {
+    if user.totp_enabled && user.totp_secret.is_some() {
+        let pending = PendingLogin {
+            user_id: user.id,
+            attempts: 0,
+        };
+        session.put(PENDING_LOGIN, crypt::encrypt(pending)?);
+        return Ok(Redirect::to("/login/two-factor"));
+    }
+
+    // Bila kewajiban 2FA global aktif tapi user belum enroll, tetap izinkan
+    // masuk agar tidak terkunci; Settings menampilkan peringatan enroll.
+    let _ = settings::require_2fa().await;
 
     let mut user = user;
     update!(user {
@@ -138,7 +162,8 @@ async fn sign_in(session: &Session, username: &str) -> laravel::Result<Redirect>
     .await?;
 
     session.regenerate()?;
-    session.put("webmin_user", username);
+    session.forget(PENDING_LOGIN);
+    session.put("panel_username", user.username.clone());
     session.put("panel_user_id", user.id);
 
     Ok(Redirect::to("/"))

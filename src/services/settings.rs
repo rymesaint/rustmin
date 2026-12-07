@@ -1,4 +1,3 @@
-use serde::Serialize;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
@@ -154,42 +153,6 @@ fn v6_in(ip: Ipv6Addr, network: Ipv6Addr, prefix: u32) -> bool {
 
     let mask = u128::MAX << (128 - prefix);
     (u128::from(ip) & mask) == (u128::from(network) & mask)
-}
-
-#[derive(Serialize)]
-pub struct TotpUser {
-    pub username: String,
-    pub enabled: bool,
-}
-
-pub async fn totp_users() -> Vec<TotpUser> {
-    let output = Command::new("sudo")
-        .arg("-n")
-        .arg("/usr/local/sbin/rustmin-2fa-status")
-        .output()
-        .await;
-
-    let Ok(output) = output else {
-        return Vec::new();
-    };
-
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|line| {
-            let (user, provider) = line.split_once(':')?;
-            Some(TotpUser {
-                username: user.to_string(),
-                enabled: !provider.trim().is_empty(),
-            })
-        })
-        .collect()
-}
-
-pub async fn user_has_totp(username: &str) -> bool {
-    totp_users()
-        .await
-        .into_iter()
-        .any(|entry| entry.username == username && entry.enabled)
 }
 
 pub async fn env_set(key: &str, value: &str) -> bool {

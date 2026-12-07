@@ -6,16 +6,6 @@ pub struct Sentry {
     pub dsn: Option<String>,
 }
 
-/// Accounts live in this project's own database, not in Webmin's files.
-///
-/// Webmin (`https://127.0.0.1:8443`, bound to the same server) is still used
-/// to verify credentials: it stays the source of truth for passwords and 2FA.
-#[derive(Debug, Clone, Section)]
-pub struct Webmin {
-    #[env("WEBMIN_URL", default = "https://127.0.0.1:8443")]
-    pub url: String,
-}
-
 /// This panel's own server settings, applied through the environment file
 /// (see docs/WEBMIN-INTEGRATION.md). The upstream Webmin instance on port
 /// 8443 is never reconfigured from here.

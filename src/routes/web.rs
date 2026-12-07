@@ -4,10 +4,10 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     accounts, auth, backups, bandwidth, cron, cups, dashboard, domains, fail2ban, files, filesystems, firewall,
     firewalld, grub, hardware, logrotate, logs, lvm, mysql, network, nis, packages, partition, perl, php_config,
-    postgres, processes, quotas, raid, ruby, server_status, servers, services as service_handlers, settings, ssh,
-    system_time, tcp_wrappers, terminal, virtual_servers,
+    postgres, processes, quotas, raid, ruby, server_status, servers, services as service_handlers, settings, setup,
+    ssh, system_time, tcp_wrappers, terminal, virtual_servers,
 };
-use crate::http::middleware::require_webmin_session;
+use crate::http::middleware::require_panel_session;
 
 pub fn routes(route: &mut Router) {
     route.get("/login", auth::show);
@@ -20,8 +20,13 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(10).bucket("two-factor"));
     route.post("/logout", auth::logout);
 
-    route.middleware(require_webmin_session).group(|route| {
+    route.get("/setup", setup::show);
+    route.post("/setup/admin", setup::create_admin);
+
+    route.middleware(require_panel_session).group(|route| {
         route.get("/", dashboard::show);
+        route.post("/setup/hardening", setup::hardening_start);
+        route.get("/setup/log", setup::hardening_log);
         route.get("/metrics", dashboard::metrics);
         route.get("/packages", packages::show);
         route.post("/packages/repositories/toggle", packages::toggle_repository);
@@ -75,6 +80,9 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/ip/remove", settings::ip_remove);
         route.post("/settings/password-policy", settings::password_policy);
         route.post("/settings/two-factor", settings::two_factor);
+        route.post("/settings/totp/start", settings::totp_start);
+        route.post("/settings/totp/confirm", settings::totp_confirm);
+        route.post("/settings/totp/disable", settings::totp_disable);
         route.post("/settings/env", settings::env_set);
         route.post("/settings/port", settings::panel_port);
         route.post("/settings/tls", settings::tls);

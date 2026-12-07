@@ -8,7 +8,7 @@ pub async fn show(session: Session) -> Page {
     inertia::render(
         "Quotas",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             rows => quotas::report().await,
             users => accounts::users(),
@@ -38,7 +38,7 @@ pub async fn set(session: Session, Valid(form): Valid<SetQuota>) -> laravel::Res
 
     let ok = quotas::set(&username, form.soft_mb * 1024, form.hard_mb * 1024).await;
 
-    let actor = session.get::<String>("webmin_user").unwrap_or_default();
+    let actor = session.get::<String>("panel_username").unwrap_or_default();
     tracing::info!(actor, target = %username, soft_mb = form.soft_mb, hard_mb = form.hard_mb, ok, "quota set");
 
     match ok {

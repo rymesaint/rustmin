@@ -32,6 +32,7 @@ pub mod server_status;
 pub mod servers;
 pub mod services;
 pub mod settings;
+pub mod setup;
 pub mod ssh;
 pub mod system_time;
 pub mod tcp_wrappers;

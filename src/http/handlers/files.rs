@@ -15,7 +15,7 @@ pub struct FileFilters {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 fn default_dir(session: &Session) -> String {

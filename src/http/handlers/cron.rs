@@ -25,7 +25,7 @@ pub async fn show(session: Session, Query(filters): Query<CronFilters>) -> Page 
     inertia::render(
         "Cron",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             users => accounts::users(),
             selectedUser => selected,
@@ -61,7 +61,7 @@ pub struct AccessChange {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 pub async fn install(session: Session, Valid(form): Valid<InstallCron>) -> laravel::Result<Redirect> {

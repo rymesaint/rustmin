@@ -31,7 +31,7 @@ pub async fn show(session: Session) -> Page {
         "Dashboard",
         props! {
             name => laravel::config().app.name.clone(),
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             ipAddress => ip_address,
             uptime => system::uptime(),

@@ -34,7 +34,7 @@ pub async fn show(session: Session, Query(filters): Query<LogFilters>) -> Page {
     inertia::render(
         "Logs",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             entries,
             filters,

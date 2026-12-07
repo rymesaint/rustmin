@@ -8,7 +8,7 @@ pub async fn show(session: Session) -> Page {
     inertia::render(
         "Processes",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             processes => processes::list().await,
         },
@@ -36,7 +36,7 @@ pub async fn kill(session: Session, Valid(form): Valid<KillProcess>) -> laravel:
 
     let ok = processes::kill(form.pid, &signal).await;
 
-    let actor = session.get::<String>("webmin_user").unwrap_or_default();
+    let actor = session.get::<String>("panel_username").unwrap_or_default();
     tracing::info!(actor, pid = form.pid, signal, ok, "process kill");
 
     match ok {

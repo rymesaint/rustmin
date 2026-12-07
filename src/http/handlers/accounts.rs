@@ -1,18 +1,18 @@
-use laravel::config::Section;
+use laravel::hash;
 use laravel::inertia::{self, Page, props};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::config::services::Webmin;
+use crate::models::PanelUser;
 use crate::services::system;
-use crate::services::webmin::{self, LoginOutcome};
 use crate::services::{accounts, settings};
 
 pub async fn show(session: Session) -> Page {
     inertia::render(
         "Users",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             users => accounts::users(),
             groups => accounts::groups(),
@@ -25,7 +25,7 @@ pub async fn show_change_password(session: Session) -> Page {
     inertia::render(
         "ChangePassword",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             password_min_length => settings::password_min_length().await,
         },
@@ -93,7 +93,7 @@ fn flag(value: &Option<String>) -> bool {
 }
 
 fn current_user(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 pub async fn create_user(session: Session, Valid(form): Valid<CreateUser>) -> laravel::Result<Redirect> {
@@ -249,11 +249,7 @@ pub async fn set_password(session: Session, Valid(form): Valid<SetPassword>) -> 
     }
 }
 
-pub async fn change_own_password(
-    webmin: Section<Webmin>,
-    session: Session,
-    Valid(form): Valid<ChangeOwnPassword>,
-) -> laravel::Result<Redirect> {
+pub async fn change_own_password(session: Session, Valid(form): Valid<ChangeOwnPassword>) -> laravel::Result<Redirect> {
     let username = current_user(&session);
 
     if username.is_empty() {
@@ -269,19 +265,33 @@ pub async fn change_own_password(
         invalid!(password => format!("Password baru minimal {min} karakter."));
     }
 
+    let panel_user = PanelUser::first_where(PanelUser::username.eq(&username)).await?;
+
     if settings::require_current_password().await {
-        match webmin::verify_login(&webmin, &username, &form.current_password, None).await? {
-            LoginOutcome::Success | LoginOutcome::TwoFactorRequired => {}
-            LoginOutcome::Unavailable => {
-                invalid!(current_password => "Server tidak merespons. Coba lagi sebentar lagi.")
-            }
-            LoginOutcome::InvalidCredentials => {
-                invalid!(current_password => "Password saat ini salah.")
-            }
+        let current_ok = match &panel_user {
+            Some(user) => match &user.password_hash {
+                Some(hash) => hash::check(form.current_password.as_str(), hash).await,
+                None => false,
+            },
+            None => false,
+        };
+        if !current_ok {
+            invalid!(current_password => "Password saat ini salah.");
         }
     }
 
-    let ok = accounts::change_password(&username, &form.password).await;
+    // Password akun panel (hash lokal) selalu diperbarui; password user
+    // sistem ikut diubah bila username-nya memang akun sistem.
+    let mut ok = true;
+    if accounts::find_user(&username).is_some() {
+        ok = accounts::change_password(&username, &form.password).await;
+    }
+    if ok && let Some(mut user) = panel_user {
+        update!(user {
+            password_hash: form.password.as_str()
+        })
+        .await?;
+    }
     tracing::info!(actor = %username, ok, "own password change");
 
     match ok {

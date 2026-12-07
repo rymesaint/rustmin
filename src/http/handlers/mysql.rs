@@ -18,7 +18,7 @@ pub struct MysqlFilters {
 }
 
 fn session_user(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 pub async fn show(session: Session) -> Page {
@@ -200,7 +200,7 @@ pub async fn show_admin_password(session: Session) -> Page {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 #[laravel::input]

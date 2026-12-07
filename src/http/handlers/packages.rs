@@ -26,7 +26,7 @@ pub async fn show(session: Session) -> Page {
     inertia::render(
         "Packages",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             packages,
             summary => packages_summary,
@@ -61,7 +61,7 @@ pub async fn update_packages(session: Session, Valid(form): Valid<UpdatePackages
         }
     }
 
-    let user = session.get::<String>("webmin_user").unwrap_or_default();
+    let user = session.get::<String>("panel_username").unwrap_or_default();
 
     if selected.is_empty() {
         tracing::info!(user, requested = form.packages.len(), "package update rejected");
@@ -100,7 +100,7 @@ pub async fn toggle_repository(session: Session, Valid(form): Valid<ToggleReposi
     let line = form.line.trim().to_string();
     let ok = system::set_repository_enabled(&line, form.enabled).await;
 
-    let user = session.get::<String>("webmin_user").unwrap_or_default();
+    let user = session.get::<String>("panel_username").unwrap_or_default();
     tracing::info!(line, enabled = form.enabled, user, ok, "repository toggle");
 
     match ok {
@@ -120,7 +120,7 @@ pub struct RemoveRepository {
 }
 
 pub async fn remove_repository(session: Session, Valid(form): Valid<RemoveRepository>) -> laravel::Result<Redirect> {
-    let user = session.get::<String>("webmin_user").unwrap_or_default();
+    let user = session.get::<String>("panel_username").unwrap_or_default();
     let ok = system::remove_repository(&form.line).await;
 
     tracing::info!(line = %form.line, user, ok, "repository remove");
@@ -142,7 +142,7 @@ pub struct AddRepository {
 }
 
 pub async fn add_repository(session: Session, Valid(form): Valid<AddRepository>) -> laravel::Result<Redirect> {
-    let user = session.get::<String>("webmin_user").unwrap_or_default();
+    let user = session.get::<String>("panel_username").unwrap_or_default();
     let ok = system::add_repository(&form.line).await;
 
     tracing::info!(line = %form.line, user, ok, "repository add");
@@ -165,7 +165,7 @@ pub struct UpdateSchedule {
 }
 
 pub async fn update_schedule(session: Session, Valid(form): Valid<UpdateSchedule>) -> laravel::Result<Redirect> {
-    let user = session.get::<String>("webmin_user").unwrap_or_default();
+    let user = session.get::<String>("panel_username").unwrap_or_default();
     let ok = system::update_schedule(form.update_lists, form.unattended, form.autoclean.as_deref()).await;
 
     tracing::info!(user, ok, "schedule update");

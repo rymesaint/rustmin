@@ -36,7 +36,7 @@ pub async fn show(session: Session) -> Page {
     inertia::render(
         "Services",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             services => service_control::statuses().await,
         },
@@ -54,7 +54,7 @@ pub async fn control(
 
     let ok = service_control::control(&service, form.action.as_str()).await;
 
-    let user = session.get::<String>("webmin_user").unwrap_or_default();
+    let user = session.get::<String>("panel_username").unwrap_or_default();
     tracing::info!(
         service = %service,
         action = form.action.as_str(),

@@ -8,7 +8,7 @@ pub async fn show(session: Session) -> Page {
     inertia::render(
         "Filesystems",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             mounts => filesystems::mounts().await,
             entries => filesystems::fstab().await,
@@ -24,7 +24,7 @@ pub struct MountPoint {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 pub async fn mount(session: Session, Valid(form): Valid<MountPoint>) -> laravel::Result<Redirect> {

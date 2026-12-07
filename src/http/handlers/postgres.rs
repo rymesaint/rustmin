@@ -19,7 +19,7 @@ pub struct PostgresFilters {
 }
 
 fn session_user(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 async fn resolve_cluster(requested: Option<String>) -> (Vec<postgres::ClusterInfo>, String, String) {

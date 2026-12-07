@@ -24,7 +24,7 @@ pub async fn show(session: Session, Query(filters): Query<LogrotateFilters>) -> 
     inertia::render(
         "Logrotate",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             configs,
             selected,
@@ -50,7 +50,7 @@ pub struct NamedConfig {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 pub async fn save(session: Session, Valid(form): Valid<SaveConfig>) -> laravel::Result<Redirect> {

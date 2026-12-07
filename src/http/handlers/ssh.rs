@@ -13,7 +13,7 @@ pub struct SshFilters {
 }
 
 pub async fn show(session: Session, Query(filters): Query<SshFilters>) -> Page {
-    let actor_name = session.get::<String>("webmin_user").unwrap_or_default();
+    let actor_name = session.get::<String>("panel_username").unwrap_or_default();
     let key_user = filters
         .key_user
         .clone()
@@ -66,7 +66,7 @@ pub async fn show(session: Session, Query(filters): Query<SshFilters>) -> Page {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 #[laravel::input]

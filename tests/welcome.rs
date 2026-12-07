@@ -22,7 +22,7 @@ async fn the_two_factor_page_requires_a_pending_login(app: Application) {
 #[laravel::test]
 async fn the_dashboard_renders_for_a_signed_in_user(app: Application) {
     app.get("/")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -36,12 +36,12 @@ async fn guests_are_redirected_from_users_and_password_pages(app: Application) {
 #[laravel::test]
 async fn the_users_and_password_pages_render_for_a_signed_in_user(app: Application) {
     app.get("/users")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 
     app.get("/account/password")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -73,7 +73,7 @@ async fn the_system_pages_render_for_a_signed_in_user(app: Application) {
         "/filesystems",
     ] {
         app.get(path)
-            .with_session(json!({ "webmin_user": "root" }))
+            .with_session(json!({ "panel_username": "root" }))
             .await
             .assert_ok();
     }
@@ -94,18 +94,18 @@ async fn guests_are_redirected_from_services_domains_and_browse(app: Application
 #[laravel::test]
 async fn the_services_and_domains_pages_render_for_a_signed_in_user(app: Application) {
     app.get("/services")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 
     app.get("/domains")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 
     let browse_response = app
         .get("/backups/browse?path=/etc")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await;
     let browse = browse_response.assert_ok();
     if helper_exists("backup") {
@@ -121,7 +121,7 @@ async fn guests_are_redirected_from_settings(app: Application) {
 #[laravel::test]
 async fn the_settings_page_renders_for_a_signed_in_user(app: Application) {
     app.get("/settings")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -136,17 +136,17 @@ async fn guests_are_redirected_from_server_module_pages(app: Application) {
 #[laravel::test]
 async fn the_server_module_pages_render_for_a_signed_in_user(app: Application) {
     app.get("/servers")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 
     app.get("/servers/nginx")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 
     app.get("/awstats")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -183,7 +183,7 @@ async fn guests_are_redirected_from_live_progress_endpoints(app: Application) {
 #[laravel::test]
 async fn a_signed_in_user_can_test_a_config(app: Application) {
     app.post("/servers/nginx/test-config")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .form([("path", "/etc/nginx/nginx.conf")])
         .await
         .assert_redirect_to("/");
@@ -197,7 +197,7 @@ async fn guests_are_redirected_from_the_database_page(app: Application) {
 #[laravel::test]
 async fn the_database_page_renders_for_a_signed_in_user(app: Application) {
     app.get("/mysql")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -216,7 +216,7 @@ async fn the_split_database_pages_render_for_a_signed_in_user(app: Application) 
         "/mysql/admin-password",
     ] {
         app.get(path)
-            .with_session(json!({ "webmin_user": "root" }))
+            .with_session(json!({ "panel_username": "root" }))
             .await
             .assert_ok();
     }
@@ -228,7 +228,7 @@ async fn the_tables_page_receives_the_selected_database(app: Application) {
         return;
     }
     app.get("/mysql/tables?db=app")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("\"selectedDb\":\"app\"");
@@ -265,7 +265,7 @@ async fn the_postgres_pages_render_for_a_signed_in_user(app: Application) {
         "/postgres/admin-password",
     ] {
         app.get(path)
-            .with_session(json!({ "webmin_user": "root" }))
+            .with_session(json!({ "panel_username": "root" }))
             .await
             .assert_ok();
     }
@@ -279,7 +279,7 @@ async fn guests_are_redirected_from_the_postgres_allowed_hosts_page(app: Applica
 #[laravel::test]
 async fn the_postgres_allowed_hosts_page_renders_for_a_signed_in_user(app: Application) {
     app.get("/postgres/pg-hba")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -290,7 +290,7 @@ async fn the_postgres_data_page_includes_column_properties(app: Application) {
         return;
     }
     app.get("/postgres/data?db=api&schema=public&table=blogs")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("\"selectedTable\":\"blogs\"")
@@ -303,7 +303,7 @@ async fn the_postgres_tables_page_receives_the_selected_cluster(app: Application
         return;
     }
     app.get("/postgres/tables?cluster=17&db=postgres")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("\"selectedCluster\":\"17\"");
@@ -317,7 +317,7 @@ async fn guests_are_redirected_from_the_ssh_page(app: Application) {
 #[laravel::test]
 async fn the_ssh_page_renders_for_a_signed_in_user(app: Application) {
     app.get("/ssh")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok();
 }
@@ -340,7 +340,7 @@ async fn guests_are_redirected_from_the_new_system_pages(app: Application) {
 async fn the_new_system_pages_render_for_a_signed_in_user(app: Application) {
     for path in ["/files", "/php", "/status", "/terminal"] {
         app.get(path)
-            .with_session(json!({ "webmin_user": "root" }))
+            .with_session(json!({ "panel_username": "root" }))
             .await
             .assert_ok();
     }
@@ -352,13 +352,13 @@ async fn the_perl_and_ruby_pages_render_for_a_signed_in_user(app: Application) {
         return;
     }
     app.get("/perl")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("DateTime");
 
     app.get("/ruby")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("bundler");
@@ -370,13 +370,13 @@ async fn the_files_api_lists_and_reads_for_a_signed_in_user(app: Application) {
         return;
     }
     app.get("/files/list?path=/etc")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("cron.d");
 
     app.get("/files/read?path=/etc/hosts")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("\"exists\":true");
@@ -415,7 +415,7 @@ async fn guests_are_redirected_from_the_transfer_page(app: Application) {
 #[laravel::test]
 async fn the_transfer_page_renders_for_a_signed_in_user(app: Application) {
     app.get("/transfer")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("\"component\":\"Transfer\"");
@@ -453,7 +453,7 @@ async fn the_network_security_pages_render_for_a_signed_in_user(app: Application
         "/wrappers",
     ] {
         app.get(path)
-            .with_session(json!({ "webmin_user": "root" }))
+            .with_session(json!({ "panel_username": "root" }))
             .await
             .assert_ok();
     }
@@ -462,7 +462,7 @@ async fn the_network_security_pages_render_for_a_signed_in_user(app: Application
 #[laravel::test]
 async fn the_bandwidth_metrics_endpoint_responds(app: Application) {
     app.get("/bandwidth/metrics")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("eth0");
@@ -496,7 +496,7 @@ async fn the_hardware_system_pages_render_for_a_signed_in_user(app: Application)
         "/time",
     ] {
         app.get(path)
-            .with_session(json!({ "webmin_user": "root" }))
+            .with_session(json!({ "panel_username": "root" }))
             .await
             .assert_ok();
     }
@@ -508,7 +508,7 @@ async fn the_hardware_page_lists_the_pci_devices(app: Application) {
         return;
     }
     app.get("/hardware")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("sda");
@@ -536,7 +536,7 @@ async fn guests_are_redirected_from_the_virtual_servers_page(app: Application) {
 async fn the_virtual_servers_page_renders_for_a_signed_in_user(app: Application) {
     let vs_response = app
         .get("/virtualservers")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await;
     let response = vs_response.assert_ok();
     if std::path::Path::new("/usr/sbin/virtualmin").exists() {
@@ -563,8 +563,111 @@ async fn guests_are_redirected_from_the_ssl_endpoints(app: Application) {
 #[laravel::test]
 async fn the_dashboard_shows_the_primary_ip_address(app: Application) {
     app.get("/")
-        .with_session(json!({ "webmin_user": "root" }))
+        .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
         .assert_see("\"ipAddress\":\"");
+}
+
+#[laravel::test]
+async fn a_user_can_login_with_a_local_password(app: Application) {
+    laravel::model::create!(app::models::PanelUser {
+        username: "admin",
+        name: "admin",
+        role: "admin",
+        password_hash: "sup3r-secret",
+        totp_secret: None::<String>,
+        totp_enabled: false,
+        totp_recovery_hashes: None::<String>,
+        last_login_at: None,
+    })
+    .await
+    .expect("panel user created");
+
+    app.post("/login")
+        .form([("username", "admin"), ("password", "sup3r-secret")])
+        .await
+        .assert_redirect_to("/");
+}
+
+#[laravel::test]
+async fn a_wrong_local_password_is_rejected(app: Application) {
+    laravel::model::create!(app::models::PanelUser {
+        username: "admin",
+        name: "admin",
+        role: "admin",
+        password_hash: "sup3r-secret",
+        totp_secret: None::<String>,
+        totp_enabled: false,
+        totp_recovery_hashes: None::<String>,
+        last_login_at: None,
+    })
+    .await
+    .expect("panel user created");
+
+    app.post("/login")
+        .form([("username", "admin"), ("password", "wrong-password")])
+        .await
+        .assert_redirect();
+
+    app.get("/").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn a_totp_user_must_complete_the_second_factor(app: Application) {
+    let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    let encrypted = laravel::crypt::encrypt_string(secret).expect("secret encrypts");
+
+    let user = laravel::model::create!(app::models::PanelUser {
+        username: "admin",
+        name: "admin",
+        role: "admin",
+        password_hash: "sup3r-secret",
+        totp_secret: Some(encrypted),
+        totp_enabled: true,
+        totp_recovery_hashes: None::<String>,
+        last_login_at: None,
+    })
+    .await
+    .expect("panel user created");
+
+    // Password yang benar mengarah ke langkah kedua, bukan langsung masuk.
+    app.post("/login")
+        .form([("username", "admin"), ("password", "sup3r-secret")])
+        .await
+        .assert_redirect_to("/login/two-factor");
+
+    #[derive(serde::Serialize)]
+    struct Pending {
+        user_id: u64,
+        attempts: u8,
+    }
+    let pending = laravel::crypt::encrypt(Pending {
+        user_id: user.id,
+        attempts: 0,
+    })
+    .expect("pending encrypts");
+
+    let code =
+        app::services::totp::totp_at(secret, app::services::totp::now_timestamp(), 6).expect("totp code generates");
+
+    app.post("/login/two-factor")
+        .with_session(json!({ "pending_login": pending }))
+        .form([("twofactor", code.as_str())])
+        .await
+        .assert_redirect_to("/");
+}
+
+#[laravel::test]
+async fn the_setup_page_shows_admin_creation_when_no_admin_exists(app: Application) {
+    app.get("/setup").await.assert_ok().assert_see("admin");
+}
+
+#[laravel::test]
+async fn guests_are_redirected_from_the_setup_hardening_endpoint(app: Application) {
+    app.post("/setup/hardening")
+        .form([("items", "ntp")])
+        .await
+        .assert_redirect_to("/login");
+    app.get("/setup/log").await.assert_redirect_to("/login");
 }

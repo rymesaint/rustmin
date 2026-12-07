@@ -18,7 +18,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=false
 PrivateMounts=false
-ReadWritePaths=/opt/rustmin/storage /opt/rustmin/backups /opt/rustmin/apt /opt/rustmin/awstats /opt/rustmin/perl /opt/rustmin/ruby /opt/rustmin/nis /opt/rustmin/cups /opt/rustmin/vservers /boot /var/yp /etc /home /run /var/spool/cron /var/spool/postfix /var/lib/bind /var/lib/awstats /var/lib/logrotate /var/lib/dpkg /var/lib/apt /var/cache/apt /var/log
+ReadWritePaths=/opt/rustmin/storage /opt/rustmin/backups /opt/rustmin/apt /opt/rustmin/awstats /opt/rustmin/perl /opt/rustmin/ruby /opt/rustmin/nis /opt/rustmin/cups /opt/rustmin/setup /opt/rustmin/vservers /boot /var/yp /etc /home /run /var/spool/cron /var/spool/postfix /var/lib/bind /var/lib/awstats /var/lib/logrotate /var/lib/dpkg /var/lib/apt /var/cache/apt /var/log
 
 [Install]
 WantedBy=multi-user.target

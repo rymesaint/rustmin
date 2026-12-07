@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use crate::services::settings;
 
 #[middleware]
-pub async fn require_webmin_session(request: Request, next: Next) -> laravel::Result<Response> {
-    let signed_in = request.session()?.get::<String>("webmin_user").is_some();
+pub async fn require_panel_session(request: Request, next: Next) -> laravel::Result<Response> {
+    let signed_in = request.session()?.get::<String>("panel_username").is_some();
 
     if !signed_in {
         return Ok(Redirect::to("/login").into_response());

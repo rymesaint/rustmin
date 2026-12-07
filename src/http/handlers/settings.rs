@@ -1,19 +1,33 @@
 use laravel::config::Section;
+use laravel::crypt;
+use laravel::hash;
 use laravel::inertia::{self, Page, props};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::config::services::{Panel, Webmin};
-use crate::services::{settings, system};
+use crate::config::services::Panel;
+use crate::models::PanelUser;
+use crate::services::{settings, system, totp};
 
-pub async fn show(session: Session, panel: Section<Panel>, webmin: Section<Webmin>) -> Page {
+pub async fn show(session: Session, panel: Section<Panel>) -> Page {
     let vhost = settings::vhost_info().await;
+    let username = actor(&session);
+    let current = PanelUser::first_where(PanelUser::username.eq(&username))
+        .await
+        .ok()
+        .flatten();
+    let pending_secret = session.get::<String>("totp_pending_secret");
+    let recovery_codes = session.get::<Vec<String>>("totp_recovery_codes");
+    if recovery_codes.is_some() {
+        session.forget("totp_recovery_codes");
+    }
 
     inertia::render(
         "Settings",
         props! {
-            user => session.get::<String>("webmin_user").unwrap_or_default(),
+            user => session.get::<String>("panel_username").unwrap_or_default(),
             hostname => system::hostname(),
             panel => PanelProps {
                 server_host: panel.server_host.clone(),
@@ -22,12 +36,17 @@ pub async fn show(session: Session, panel: Section<Panel>, webmin: Section<Webmi
                 log_level: panel.log_level.clone(),
                 session_lifetime: panel.session_lifetime.clone(),
             },
-            webmin_url => webmin.url.clone(),
             ip_allowlist => settings::ip_allowlist().await,
             password_min_length => settings::password_min_length().await,
             require_current_password => settings::require_current_password().await,
             require_2fa => settings::require_2fa().await,
-            totp_users => settings::totp_users().await,
+            totpEnabled => current.as_ref().is_some_and(|user| user.totp_enabled),
+            totpPending => pending_secret.map(|secret| TotpPendingProps {
+                secret: secret.clone(),
+                uri: totp::otpauth_uri(&secret, &username, "RustMin"),
+                qr_svg: totp::qr_svg(&totp::otpauth_uri(&secret, &username, "RustMin")),
+            }),
+            recoveryCodes => recovery_codes,
             vhost => VhostProps {
                 cert_path: vhost.cert_path,
                 cert_expiry: vhost.cert_expiry,
@@ -37,6 +56,13 @@ pub async fn show(session: Session, panel: Section<Panel>, webmin: Section<Webmi
             },
         },
     )
+}
+
+#[derive(Serialize)]
+struct TotpPendingProps {
+    secret: String,
+    uri: String,
+    qr_svg: String,
 }
 
 #[derive(Serialize)]
@@ -58,7 +84,7 @@ struct VhostProps {
 }
 
 fn actor(session: &Session) -> String {
-    session.get::<String>("webmin_user").unwrap_or_default()
+    session.get::<String>("panel_username").unwrap_or_default()
 }
 
 fn flag(value: &Option<String>) -> bool {
@@ -134,8 +160,11 @@ pub async fn two_factor(session: Session, Valid(form): Valid<TwoFactor>) -> lara
     let enabled = flag(&form.enabled);
     let username = actor(&session);
 
-    if enabled && !settings::user_has_totp(&username).await {
-        invalid!(enabled => "Akun kamu belum mengaktifkan 2FA. Aktifkan dulu di pengaturan akun server, baru wajibkan untuk semua.");
+    let enrolled = PanelUser::first_where(PanelUser::username.eq(&username))
+        .await?
+        .is_some_and(|user| user.totp_enabled);
+    if enabled && !enrolled {
+        invalid!(enabled => "Akun kamu belum mengaktifkan TOTP. Aktifkan dulu di kartu ini, baru wajibkan untuk semua.");
     }
 
     settings::set_require_2fa(enabled).await?;
@@ -144,11 +173,110 @@ pub async fn two_factor(session: Session, Valid(form): Valid<TwoFactor>) -> lara
     Ok(Redirect::back().with(
         "status",
         if enabled {
-            "Semua login kini wajib 2FA untuk akun yang memilikinya; akun tanpa 2FA akan ditolak."
+            "Kewajiban 2FA diaktifkan untuk akun yang sudah mengaktifkan TOTP."
         } else {
             "Kewajiban 2FA dimatikan."
         },
     ))
+}
+
+pub async fn totp_start(session: Session) -> laravel::Result<Redirect> {
+    let username = actor(&session);
+    let enrolled = PanelUser::first_where(PanelUser::username.eq(&username))
+        .await?
+        .is_some_and(|user| user.totp_enabled);
+    if enrolled {
+        invalid!(code => "TOTP sudah aktif untuk akun ini. Nonaktifkan dulu untuk mendaftar ulang.");
+    }
+    session.put("totp_pending_secret", totp::generate_secret());
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct TotpConfirm {
+    #[validate(required)]
+    pub code: String,
+}
+
+fn recovery_code() -> String {
+    let secret = totp::generate_secret();
+    let compact: String = secret.chars().filter(|c| c.is_ascii_alphanumeric()).take(10).collect();
+    format!("{}-{}", &compact[..5], &compact[5..])
+}
+
+pub async fn totp_confirm(session: Session, Valid(form): Valid<TotpConfirm>) -> laravel::Result<Redirect> {
+    let Some(secret) = session.get::<String>("totp_pending_secret") else {
+        invalid!(code => "Sesi pendaftaran TOTP tidak ada. Mulai lagi dari tombol Aktifkan TOTP.");
+    };
+    if !totp::verify_code(&secret, &form.code, totp::now_timestamp()) {
+        invalid!(code => "Kode verifikasi salah. Periksa aplikasi authenticator kamu.");
+    }
+
+    let username = actor(&session);
+    let Some(mut user) = PanelUser::first_where(PanelUser::username.eq(&username)).await? else {
+        invalid!(code => "Pengguna panel tidak ditemukan.");
+    };
+
+    let mut codes: Vec<String> = Vec::new();
+    let mut hashes: Vec<String> = Vec::new();
+    for _ in 0..8 {
+        let code = recovery_code();
+        let normalized = code.replace('-', "");
+        hashes.push(hash::make(normalized.as_str()).await?.as_ref().to_string());
+        codes.push(code);
+    }
+
+    let encrypted = crypt::encrypt_string(&secret)?;
+    update!(user {
+        totp_secret: Some(encrypted),
+        totp_enabled: true,
+        totp_recovery_hashes: Some(hashes.join("\n")),
+    })
+    .await?;
+
+    session.forget("totp_pending_secret");
+    session.put("totp_recovery_codes", codes);
+    tracing::info!(actor = %username, "totp enabled");
+
+    Ok(Redirect::back().with(
+        "status",
+        "TOTP berhasil diaktifkan. Simpan recovery codes berikut dengan aman.",
+    ))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct TotpDisable {
+    #[validate(required)]
+    pub password: String,
+}
+
+pub async fn totp_disable(session: Session, Valid(form): Valid<TotpDisable>) -> laravel::Result<Redirect> {
+    let username = actor(&session);
+    let Some(mut user) = PanelUser::first_where(PanelUser::username.eq(&username)).await? else {
+        invalid!(password => "Pengguna panel tidak ditemukan.");
+    };
+
+    let password_ok = match &user.password_hash {
+        Some(hash) => hash::check(form.password.as_str(), hash).await,
+        None => false,
+    };
+    if !password_ok {
+        invalid!(password => "Password salah.");
+    }
+
+    update!(user {
+        totp_secret: None::<String>,
+        totp_enabled: false,
+        totp_recovery_hashes: None::<String>,
+    })
+    .await?;
+
+    session.forget("totp_pending_secret");
+    tracing::info!(actor = %username, "totp disabled");
+
+    Ok(Redirect::back().with("status", "TOTP dinonaktifkan untuk akun ini."))
 }
 
 #[laravel::input]
