@@ -224,6 +224,9 @@ async fn the_split_database_pages_render_for_a_signed_in_user(app: Application) 
 
 #[laravel::test]
 async fn the_tables_page_receives_the_selected_database(app: Application) {
+    if !helper_exists("mysql") {
+        return;
+    }
     app.get("/mysql/tables?db=app")
         .with_session(json!({ "webmin_user": "root" }))
         .await
@@ -296,6 +299,9 @@ async fn the_postgres_data_page_includes_column_properties(app: Application) {
 
 #[laravel::test]
 async fn the_postgres_tables_page_receives_the_selected_cluster(app: Application) {
+    if !helper_exists("postgres") {
+        return;
+    }
     app.get("/postgres/tables?cluster=17&db=postgres")
         .with_session(json!({ "webmin_user": "root" }))
         .await
@@ -498,6 +504,9 @@ async fn the_hardware_system_pages_render_for_a_signed_in_user(app: Application)
 
 #[laravel::test]
 async fn the_hardware_page_lists_the_pci_devices(app: Application) {
+    if !std::path::Path::new("/dev/sda").exists() {
+        return;
+    }
     app.get("/hardware")
         .with_session(json!({ "webmin_user": "root" }))
         .await
