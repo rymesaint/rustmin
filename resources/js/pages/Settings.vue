@@ -13,6 +13,14 @@ interface PanelProps {
     session_lifetime: string;
 }
 
+interface LoginSession {
+    id: string;
+    ip_address: string;
+    user_agent: string;
+    last_activity: string;
+    current: boolean;
+}
+
 interface TotpPending {
     secret: string;
     uri: string;
@@ -38,6 +46,7 @@ interface Props {
     totpEnabled: boolean;
     totpPending: TotpPending | null;
     recoveryCodes: string[] | null;
+    sessions: LoginSession[];
     vhost: VhostProps;
 }
 
@@ -88,6 +97,51 @@ function saveTwoFactor() {
     }
 
     twoFactorForm.post('/settings/two-factor', { preserveScroll: true });
+}
+
+function deleteSession(session: LoginSession) {
+    if (
+        !window.confirm(
+            `Akhiri sesi dari ${session.ip_address || 'perangkat ini'}? Perangkat tersebut harus login ulang.`,
+        )
+    ) {
+        return;
+    }
+    router.post('/settings/sessions/delete', { session_id: session.id }, { preserveScroll: true });
+}
+
+function deviceLabel(userAgent: string): string {
+    if (!userAgent) {
+        return 'Perangkat tidak dikenal';
+    }
+    const browser = userAgent.includes('Edg/')
+        ? 'Edge'
+        : userAgent.includes('Chrome/')
+          ? 'Chrome'
+          : userAgent.includes('Firefox/')
+            ? 'Firefox'
+            : userAgent.includes('Safari/')
+              ? 'Safari'
+              : userAgent.includes('curl/')
+                ? 'curl'
+                : 'Browser lain';
+    const os = userAgent.includes('Windows')
+        ? 'Windows'
+        : userAgent.includes('Android')
+          ? 'Android'
+          : userAgent.includes('iPhone') || userAgent.includes('iPad')
+            ? 'iOS'
+            : userAgent.includes('Mac OS X')
+              ? 'macOS'
+              : userAgent.includes('Linux')
+                ? 'Linux'
+                : '';
+    return os ? `${browser} · ${os}` : browser;
+}
+
+function formatActivity(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString('id-ID');
 }
 
 const totpCode = ref('');
@@ -550,6 +604,56 @@ const portInfo = [
                     TOTP diverifikasi aplikasi authenticator (RFC 6238, jendela ±1 langkah). Login tanpa TOTP yang
                     terdaftar tetap diizinkan; kewajiban 2FA hanya berlaku bagi akun yang sudah mengaktifkannya.
                 </p>
+            </GlassCard>
+
+            <GlassCard title="Sesi Login">
+                <p class="mb-3 text-xs leading-relaxed text-white/40">
+                    Sesi aktif milik akun yang sedang kamu pakai. Sesi yang sedang berjalan ditandai
+                    <span class="font-medium text-emerald-300">Sesi ini</span>; sesi lain dapat diakhiri paksa
+                    (perangkat tersebut harus login ulang).
+                </p>
+                <ul class="divide-y divide-white/5 text-xs">
+                    <li
+                        v-for="session in sessions"
+                        :key="session.id"
+                        class="flex flex-wrap items-center justify-between gap-3 px-2 py-2.5"
+                    >
+                        <div class="min-w-0">
+                            <p class="font-medium text-white/85">
+                                {{ deviceLabel(session.user_agent) }}
+                                <span
+                                    v-if="session.current"
+                                    class="ml-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] text-emerald-300"
+                                >
+                                    Sesi ini
+                                </span>
+                            </p>
+                            <p class="mt-0.5 truncate font-mono text-[11px] text-white/40">
+                                {{ session.ip_address || '—' }} · terakhir aktif
+                                {{ formatActivity(session.last_activity) }}
+                            </p>
+                            <p
+                                class="max-w-md truncate font-mono text-[10px] text-white/25"
+                                :title="session.user_agent"
+                            >
+                                {{ session.user_agent }}
+                            </p>
+                        </div>
+                        <button
+                            v-if="!session.current"
+                            type="button"
+                            class="shrink-0 rounded-lg border border-rose-400/25 bg-rose-400/10 px-3 py-1.5 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                            @click="deleteSession(session)"
+                        >
+                            Akhiri sesi
+                        </button>
+                        <span v-else class="shrink-0 text-[11px] text-white/30">sedang berjalan</span>
+                    </li>
+                    <li v-if="sessions.length === 0" class="px-2 py-4 text-center text-white/30">
+                        Tidak ada sesi tercatat untuk akun ini.
+                    </li>
+                </ul>
+                <p v-if="errors.session_id" class="mt-2 text-xs text-rose-300">{{ errors.session_id }}</p>
             </GlassCard>
 
             <GlassCard title="SSL Encryption">

@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::config::services::Panel;
 use crate::models::PanelUser;
-use crate::services::{settings, system, totp};
+use crate::services::{sessions, settings, system, totp};
 
 pub async fn show(session: Session, panel: Section<Panel>) -> Page {
     let vhost = settings::vhost_info().await;
@@ -19,6 +19,17 @@ pub async fn show(session: Session, panel: Section<Panel>) -> Page {
         .ok()
         .flatten();
     let pending_secret = session.get::<String>("totp_pending_secret");
+    let current_user_id = session.get::<u64>("panel_user_id").unwrap_or(0);
+    let login_sessions = if current_user_id > 0 {
+        sessions::for_user(
+            current_user_id,
+            &session.id(),
+            panel.session_lifetime.parse::<u64>().unwrap_or(120),
+        )
+        .await
+    } else {
+        Vec::new()
+    };
     let recovery_codes = session.get::<Vec<String>>("totp_recovery_codes");
     if recovery_codes.is_some() {
         session.forget("totp_recovery_codes");
@@ -47,6 +58,7 @@ pub async fn show(session: Session, panel: Section<Panel>) -> Page {
                 qr_svg: totp::qr_svg(&totp::otpauth_uri(&secret, &username, "RustMin")),
             }),
             recoveryCodes => recovery_codes,
+            sessions => login_sessions,
             vhost => VhostProps {
                 cert_path: vhost.cert_path,
                 cert_expiry: vhost.cert_expiry,
@@ -277,6 +289,33 @@ pub async fn totp_disable(session: Session, Valid(form): Valid<TotpDisable>) -> 
     tracing::info!(actor = %username, "totp disabled");
 
     Ok(Redirect::back().with("status", "TOTP dinonaktifkan untuk akun ini."))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeleteSessionForm {
+    #[validate(required)]
+    pub session_id: String,
+}
+
+pub async fn delete_session(session: Session, Valid(form): Valid<DeleteSessionForm>) -> laravel::Result<Redirect> {
+    let user_id = session.get::<u64>("panel_user_id").unwrap_or(0);
+    let target = form.session_id.trim().to_string();
+
+    if target == session.id() {
+        invalid!(session_id => "Sesi yang sedang berjalan tidak dapat dihapus di sini. Gunakan Keluar untuk mengakhiri sesi ini.");
+    }
+
+    let ok = sessions::delete_session(&target, user_id, &session.id()).await;
+    tracing::info!(actor = %actor(&session), ok, "session terminate");
+
+    match ok {
+        true => Ok(Redirect::back().with(
+            "status",
+            "Sesi lain berhasil diakhiri. Perangkat tersebut harus login ulang.",
+        )),
+        false => invalid!(session_id => "Sesi tidak ditemukan atau tidak dapat dihapus."),
+    }
 }
 
 #[laravel::input]

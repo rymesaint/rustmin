@@ -661,3 +661,50 @@ async fn guests_are_redirected_from_the_setup_hardening_endpoint(app: Applicatio
         .assert_redirect_to("/login");
     app.get("/setup/log").await.assert_redirect_to("/login");
 }
+
+#[laravel::test]
+async fn a_user_can_list_and_terminate_their_other_sessions(app: Application) {
+    let user = laravel::model::create!(app::models::PanelUser {
+        username: "admin",
+        name: "admin",
+        role: "admin",
+        password_hash: "sup3r-secret",
+        totp_secret: None::<String>,
+        totp_enabled: false,
+        totp_recovery_hashes: None::<String>,
+        last_login_at: None,
+    })
+    .await
+    .expect("panel user created");
+
+    let session_id = "test-session-id-1234567890";
+    let payload = format!("{{\"panel_user_id\":{},\"panel_username\":\"admin\"}}", user.id);
+    let ip = "203.0.113.9";
+    let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0";
+    let now = laravel::now().timestamp();
+    laravel::db::query!(
+        "INSERT INTO sessions (id, user_id, ip_address, user_agent, payload, last_activity) VALUES ({session_id}, NULL, {ip}, {ua}, {payload}, {now})"
+    )
+    .insert()
+    .await
+    .expect("session row inserted");
+
+    app.get("/settings")
+        .with_session(json!({ "panel_username": "admin", "panel_user_id": user.id }))
+        .await
+        .assert_ok()
+        .assert_see("203.0.113.9");
+
+    app.post("/settings/sessions/delete")
+        .with_session(json!({ "panel_username": "admin", "panel_user_id": user.id }))
+        .form([("session_id", session_id)])
+        .await
+        .assert_redirect();
+
+    let remaining: i64 = laravel::db::query!("SELECT COUNT(*) AS c FROM sessions WHERE id = {session_id}")
+        .scalar()
+        .await
+        .expect("count query")
+        .unwrap_or(0);
+    assert_eq!(remaining, 0);
+}

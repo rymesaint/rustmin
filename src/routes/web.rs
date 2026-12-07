@@ -80,6 +80,7 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/ip/remove", settings::ip_remove);
         route.post("/settings/password-policy", settings::password_policy);
         route.post("/settings/two-factor", settings::two_factor);
+        route.post("/settings/sessions/delete", settings::delete_session);
         route.post("/settings/totp/start", settings::totp_start);
         route.post("/settings/totp/confirm", settings::totp_confirm);
         route.post("/settings/totp/disable", settings::totp_disable);
