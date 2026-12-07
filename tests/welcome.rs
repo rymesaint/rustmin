@@ -638,8 +638,8 @@ async fn a_totp_user_must_complete_the_second_factor(app: Application) {
         .await;
     login_response.assert_redirect_to("/login/two-factor");
 
-    let code = app::services::totp::totp_at(secret, app::services::totp::now_timestamp(), 6)
-        .expect("totp code generates");
+    let code =
+        app::services::totp::totp_at(secret, app::services::totp::now_timestamp(), 6).expect("totp code generates");
     // Bawa cookie sesi dari respons login agar sesi pending TOTP terbawa.
     app.post("/login/two-factor")
         .with_cookies_from(&login_response)
