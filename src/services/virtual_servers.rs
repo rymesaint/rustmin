@@ -1249,8 +1249,15 @@ async fn start_background(op: &str, args: &[String], password: Option<&str>) -> 
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    let Ok(log) = std::fs::File::create(&log_path) else {
-        return false;
+    let log = match std::fs::File::create(&log_path) {
+        Ok(file) => file,
+        Err(_) => {
+            let _ = std::fs::remove_file(&log_path);
+            match std::fs::File::create(&log_path) {
+                Ok(file) => file,
+                Err(_) => return false,
+            }
+        }
     };
     let Ok(log_err) = log.try_clone() else {
         return false;
@@ -1291,8 +1298,15 @@ async fn start_background_files(op: &str, args: &[&str]) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    let Ok(log) = std::fs::File::create(&log_path) else {
-        return false;
+    let log = match std::fs::File::create(&log_path) {
+        Ok(file) => file,
+        Err(_) => {
+            let _ = std::fs::remove_file(&log_path);
+            match std::fs::File::create(&log_path) {
+                Ok(file) => file,
+                Err(_) => return false,
+            }
+        }
     };
     let Ok(log_err) = log.try_clone() else {
         return false;

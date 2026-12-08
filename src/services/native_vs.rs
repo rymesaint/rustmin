@@ -544,7 +544,13 @@ async fn begin_op(op: &str) -> Option<OpLog> {
     let log_path = crate::services::virtual_servers::log_path(op)?;
     let dir = log_path.parent()?;
     std::fs::create_dir_all(dir).ok()?;
-    let file = tokio::fs::File::create(&log_path).await.ok()?;
+    let file = match tokio::fs::File::create(&log_path).await {
+        Ok(file) => file,
+        Err(_) => {
+            let _ = tokio::fs::remove_file(&log_path).await;
+            tokio::fs::File::create(&log_path).await.ok()?
+        }
+    };
     let child = Command::new("sleep").arg("999999").spawn().ok()?;
     if let Some(id) = child.id()
         && let Some(pid_path) = crate::services::virtual_servers::pid_path(op)

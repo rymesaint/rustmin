@@ -340,6 +340,11 @@ function connectLog(op: string, title: string) {
                 invalidateTabData('apps');
             }
             logFinished.value = true;
+            if (logLines.value.length === 0) {
+                logLines.value.push(
+                    '[panel] Proses selesai tanpa output log — periksa kembali halaman ini beberapa saat lagi.',
+                );
+            }
             closeLogSource();
             setTimeout(() => router.reload(), 1500);
             return;
