@@ -86,6 +86,33 @@ test suite exercises them.
 - Commit style follows the existing history: `feat(scope): …`, `fix(scope): …`, `perf(scope): …`
   (e.g. `feat(vs): …`, `fix(packages): …`).
 
+## Build cache
+
+`.cargo/config.toml` redirects Cargo to a **shared build directory**
+(`{cargo-cache-home}/build/laravel-rust`, i.e. `~/.cargo/build/laravel-rust` for the default cargo home) so
+rebuilds across checkouts reuse dependency artifacts. The trade-off is growth: a working checkout accumulates
+several GB of debug artifacts there (measured ~7 GB debug + ~2 GB release on a heavily used build machine,
+dominated by `debug/incremental`).
+
+Check before blaming the disk:
+
+```sh
+du -sh ~/.cargo/build ~/.cargo/registry
+df -h /
+```
+
+Safe periodic cleanup — incremental data only (rebuilds local crates without incremental history; dependencies
+are unaffected):
+
+```sh
+rm -rf ~/.cargo/build/laravel-rust/debug/incremental \
+       ~/.cargo/build/laravel-rust/release/incremental
+```
+
+`cargo clean` in a checkout reclaims everything for that build directory but forces a full dependency rebuild
+(minutes) the next time — reserve it for when space is actually tight. CI already sets
+`CARGO_INCREMENTAL=0`.
+
 ## Project layout
 
 See [Architecture](ARCHITECTURE.md#repository-layout) for the full map of `src/`, `resources/js/`, `deploy/`,
