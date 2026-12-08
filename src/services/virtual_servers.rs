@@ -1228,7 +1228,7 @@ pub fn nginx_path(domain: &str) -> String {
 
 pub fn log_path(op: &str) -> Option<PathBuf> {
     match op {
-        "create" | "clone" | "delete" | "script" | "letsencrypt" | "disk" => {
+        "create" | "clone" | "delete" | "script" | "letsencrypt" | "disk" | "migrate" => {
             Some(Path::new(DIR).join(format!("{op}.log")))
         }
         _ => None,
@@ -1492,6 +1492,16 @@ pub fn webserver_statuses() -> Vec<crate::services::native_vs::WebServerStatus> 
 
 pub fn active_webserver() -> Option<String> {
     crate::services::native_vs::active_webserver()
+}
+
+pub async fn migrate_domain(domain: &str, webserver: &str, dry_run: bool) -> bool {
+    if !valid_domain(domain) {
+        return false;
+    }
+    let Some(info) = info(domain).await else {
+        return false;
+    };
+    crate::services::native_vs::migrate_existing(&info, webserver, dry_run)
 }
 
 pub async fn create_top(

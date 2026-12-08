@@ -68,6 +68,47 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
     )
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct MigrateLiveForm {
+    #[validate(required)]
+    pub domain: String,
+    pub webserver: Option<String>,
+    pub dry_run: Option<String>,
+}
+
+pub async fn migrate_live(
+    session: Session,
+    Valid(form): Valid<MigrateLiveForm>,
+) -> laravel::Result<Json<LiveResponse>> {
+    let domain = form.domain.trim().to_lowercase();
+    let webserver = form.webserver.unwrap_or_default().trim().to_lowercase();
+    let dry_run = matches!(form.dry_run.as_deref(), Some("1" | "true" | "True"));
+
+    if !vs::valid_domain(&domain) {
+        return Ok(Json(LiveResponse {
+            started: false,
+            message: "Nama domain tidak valid.".to_string(),
+        }));
+    }
+
+    let started = vs::migrate_domain(&domain, &webserver, dry_run).await;
+    tracing::info!(actor = %actor(&session), domain, webserver, dry_run, started, "vserver migrate");
+
+    Ok(Json(LiveResponse {
+        started,
+        message: if started {
+            if dry_run {
+                "Dry-run migrasi dimulai di background.".to_string()
+            } else {
+                "Migrasi dimulai di background.".to_string()
+            }
+        } else {
+            "Migrasi gagal dimulai. Periksa domain lalu coba lagi.".to_string()
+        },
+    }))
+}
+
 #[derive(Serialize)]
 pub struct LiveResponse {
     pub started: bool,

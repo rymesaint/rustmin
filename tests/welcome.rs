@@ -661,6 +661,22 @@ async fn guests_are_redirected_from_the_virtual_servers_page(app: Application) {
         .form([("kind", "top"), ("domain", "x.co.id")])
         .await
         .assert_redirect_to("/login");
+    app.post("/virtualservers/migrate-live")
+        .form([("domain", "contoh.example.com")])
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn migrating_a_nonexistent_virtualserver_does_not_start(app: Application) {
+    let response = app
+        .post("/virtualservers/migrate-live")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([("domain", "tidak-ada-sekali.example.com"), ("dry_run", "1")])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("started");
 }
 
 #[laravel::test]

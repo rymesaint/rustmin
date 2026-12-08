@@ -274,6 +274,7 @@ pub fn routes(route: &mut Router) {
         route.post("/time/servers", system_time::apply_servers);
         route.get("/virtualservers", virtual_servers::show);
         route.post("/virtualservers/create-live", virtual_servers::create_live);
+        route.post("/virtualservers/migrate-live", virtual_servers::migrate_live);
         route.post("/virtualservers/clone-live", virtual_servers::clone_live);
         route.post("/virtualservers/action", virtual_servers::action);
         route.post("/virtualservers/delete-live", virtual_servers::delete_live);
