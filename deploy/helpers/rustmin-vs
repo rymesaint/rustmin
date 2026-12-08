@@ -74,9 +74,10 @@ case "$cmd" in
     backup=$(write_validated "$dest") || exit 1
     mkdir -p /etc/nginx/sites-enabled
     ln -sf "../sites-available/$domain.conf" "/etc/nginx/sites-enabled/$domain.conf"
-    if ! nginx -t >/dev/null 2>&1; then
+    if ! validation_out=$(nginx -t 2>&1 >/dev/null); then
       restore_backup "$dest" "$backup"
       [ -z "$backup" ] && rm -f -- "/etc/nginx/sites-enabled/$domain.conf"
+      printf '%s\n' "$validation_out" >&2
       nginx -t >/dev/null 2>&1 || true
       exit 1
     fi
@@ -146,8 +147,9 @@ case "$cmd" in
       [ "$had" = 1 ] && cat "$bak" > "$dest"
       rm -f "$body" "$bak" "$new"; exit 1
     fi
-    if ! caddy validate --config "$dest" --adapter caddyfile >/dev/null 2>&1; then
+    if ! validation_out=$(caddy validate --config "$dest" --adapter caddyfile 2>&1 >/dev/null); then
       if [ "$had" = 1 ]; then cat "$bak" > "$dest"; else rm -f -- "$dest"; fi
+      printf '%s\n' "$validation_out" >&2
       rm -f "$body" "$bak" "$new"; exit 1
     fi
     rm -f "$body" "$bak" "$new"
@@ -225,9 +227,10 @@ case "$cmd" in
     backup=$(write_validated "$dest") || exit 1
     mkdir -p /etc/apache2/sites-enabled
     ln -sf "../sites-available/$domain.conf" "/etc/apache2/sites-enabled/$domain.conf"
-    if ! apachectl configtest >/dev/null 2>&1; then
+    if ! validation_out=$(apachectl configtest 2>&1 >/dev/null); then
       restore_backup "$dest" "$backup"
       [ -z "$backup" ] && rm -f -- "/etc/apache2/sites-enabled/$domain.conf"
+      printf '%s\n' "$validation_out" >&2
       exit 1
     fi
     reload_web apache2
@@ -362,7 +365,7 @@ case "$cmd" in
     trap 'rm -f "$cert_tmp" "$key_tmp" "$chain_tmp"' EXIT
     : > "$cert_tmp"; : > "$key_tmp"; : > "$chain_tmp"
     section="cert"
-    while IFS= read -r line; do
+    while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in
         "===KEY===") section="key" ;;
         "===CHAIN===") section="chain" ;;
