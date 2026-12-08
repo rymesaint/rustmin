@@ -18,7 +18,7 @@ type CachedVersions = HashMap<String, (Instant, Vec<String>)>;
 
 static PHP_VERSIONS_CACHE: Mutex<Option<CachedVersions>> = Mutex::new(None);
 
-const DETAIL_CACHE_TTL: Duration = Duration::from_secs(120);
+const DETAIL_CACHE_TTL: Duration = Duration::from_secs(300);
 
 macro_rules! detail_cache {
     ($static_name:ident, $get_name:ident, $put_name:ident, $clear_name:ident, $value:ty) => {
@@ -96,6 +96,23 @@ pub fn invalidate_detail_caches(domain: &str) {
     proxies_cache_clear(domain);
     scripts_cache_clear(domain);
     php_ini_cache_clear(domain);
+}
+
+static INFO_WARMUP_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Menghangatkan cache info semua domain legacy satu kali per proses di
+/// background, supaya pergantian domain berikutnya tidak menunggu panggilan
+/// CLI Virtualmin yang lambat (~3 detik per domain).
+pub fn spawn_info_warmup(names: Vec<String>) {
+    if names.is_empty() || INFO_WARMUP_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    laravel::task::spawn(async move {
+        for name in names {
+            let _ = info(&name).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    });
 }
 
 pub fn invalidate_info(domains: &[&str]) {
@@ -430,7 +447,7 @@ async fn legacy_info(domain: &str) -> Option<VsInfo> {
 
     if let Ok(cache) = INFO_CACHE.lock()
         && let Some((at, info)) = cache.as_ref().and_then(|map| map.get(domain))
-        && at.elapsed() < Duration::from_secs(120)
+        && at.elapsed() < Duration::from_secs(300)
     {
         return Some(info.clone());
     }
@@ -841,12 +858,12 @@ pub fn valid_cert_only(cert: &str) -> bool {
 }
 
 pub async fn install_cert_newkey(domain: &str, cert: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     valid_domain(domain) && valid_cert_only(cert) && run(&["install-cert-newkey", domain], Some(cert)).await.0
 }
 
 pub async fn install_cert_path_newkey(domain: &str, cert_path: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     valid_domain(domain)
         && valid_cert_path(cert_path)
         && run(&["install-cert-path-newkey", domain, cert_path], None).await.0
@@ -868,7 +885,7 @@ async fn legacy_install_cert_paths(domain: &str, cert_path: &str, key_path: &str
 }
 
 pub async fn remove_cert(domain: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     valid_domain(domain) && run(&["remove-cert", domain], None).await.0
 }
 
@@ -1553,7 +1570,7 @@ pub async fn start_delete(domain: &str) -> bool {
 }
 
 pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::install_cert(&row, cert, key, chain).await,
         None => legacy_install_cert(domain, cert, key, chain).await,
@@ -1561,7 +1578,7 @@ pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> b
 }
 
 pub async fn install_cert_paths(domain: &str, cert_path: &str, key_path: &str, chain_path: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::install_cert_paths(&row, cert_path, key_path, chain_path).await,
         None => legacy_install_cert_paths(domain, cert_path, key_path, chain_path).await,
@@ -1569,7 +1586,7 @@ pub async fn install_cert_paths(domain: &str, cert_path: &str, key_path: &str, c
 }
 
 pub async fn self_signed(domain: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => {
             crate::services::native_vs::self_signed(
@@ -1593,7 +1610,7 @@ pub async fn self_signed(domain: &str) -> bool {
 }
 
 pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => {
             if csr {
@@ -1607,7 +1624,7 @@ pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool
 }
 
 pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     let _ = check_first;
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::start_letsencrypt(&row),
@@ -1616,7 +1633,7 @@ pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
 }
 
 pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, ttl: u32) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_add(&row, name, record_type, value, ttl).await,
         None => legacy_dns_add(domain, name, record_type, value, ttl).await,
@@ -1624,7 +1641,7 @@ pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, t
 }
 
 pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_remove(&row, name, record_type, value).await,
         None => legacy_dns_remove(domain, name, record_type, value).await,
@@ -1632,7 +1649,7 @@ pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str
 }
 
 pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_option(&row, option, enabled).await,
         None => legacy_dns_option(domain, option, enabled).await,
@@ -1640,7 +1657,7 @@ pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
 }
 
 pub async fn web_proxy(domain: &str, url: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::web_proxy(&row, url).await,
         None => legacy_web_proxy(domain, url).await,
@@ -1648,7 +1665,7 @@ pub async fn web_proxy(domain: &str, url: &str) -> bool {
 }
 
 pub async fn php_version(domain: &str, version: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_version(&row, version).await,
         None => legacy_php_version(domain, version).await,
@@ -1656,7 +1673,7 @@ pub async fn php_version(domain: &str, version: &str) -> bool {
 }
 
 pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_mode(&row, mode, fpm_mode).await,
         None => legacy_php_mode(domain, mode, fpm_mode).await,
@@ -1664,7 +1681,7 @@ pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
 }
 
 pub async fn php_log(domain: &str, enabled: bool) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_log(&row, enabled).await,
         None => legacy_php_log(domain, enabled).await,
@@ -1672,7 +1689,7 @@ pub async fn php_log(domain: &str, enabled: bool) -> bool {
 }
 
 pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_ini_set(&row, directive, value).await,
         None => legacy_php_ini_set(domain, directive, value).await,
@@ -1680,7 +1697,7 @@ pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
 }
 
 pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::redirect_create(&row, path, dest, exact).await,
         None => legacy_redirect_create(domain, path, dest, exact).await,
@@ -1688,7 +1705,7 @@ pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) 
 }
 
 pub async fn redirect_delete(domain: &str, path: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::redirect_delete(&row, path).await,
         None => legacy_redirect_delete(domain, path).await,
@@ -1696,7 +1713,7 @@ pub async fn redirect_delete(domain: &str, path: &str) -> bool {
 }
 
 pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::proxy_create(&row, path, url).await,
         None => legacy_proxy_create(domain, path, url).await,
@@ -1704,7 +1721,7 @@ pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
 }
 
 pub async fn proxy_delete(domain: &str, path: &str) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::proxy_delete(&row, path).await,
         None => legacy_proxy_delete(domain, path).await,
@@ -1719,7 +1736,7 @@ pub async fn start_script(
     db_name: &str,
     new_db: bool,
 ) -> bool {
-    invalidate_detail_caches(domain);
+    invalidate_info(&[domain]);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::start_script(&row, script_type, path, db_type, db_name, new_db),
         None => legacy_start_script(domain, script_type, path, db_type, db_name, new_db).await,

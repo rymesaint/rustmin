@@ -34,46 +34,21 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
         _ => all_domains.first().cloned().unwrap_or_default(),
     };
 
-    // Semua detail diambil untuk domain yang benar-benar terpilih di
-    // dropdown, bukan untuk domain pertama dari salah satu daftar sumber.
-    // Panggilan CLI Virtualmin di bawah berjalan paralel; yang paling
-    // lambat (info) menentukan waktu muat. Hasilnya di-cache di service layer.
-    let (info, ssl_info, dns_records, redirects, proxies, scripts, php_ini, features, available_scripts, php_versions) =
-        if selected.is_empty() {
-            let (feats, avail, versions) = tokio::join!(vs::features(), vs::available_scripts(), vs::php_versions(""));
-            (
-                None,
-                None,
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                feats,
-                avail,
-                versions,
-            )
-        } else {
-            tokio::join!(
-                vs::info(&selected),
-                vs::ssl_info(&selected),
-                vs::dns_records(&selected),
-                vs::redirects(&selected),
-                vs::proxies(&selected),
-                vs::installed_scripts(&selected),
-                vs::php_ini_values(&selected),
-                vs::features(),
-                vs::available_scripts(),
-                vs::php_versions(&selected),
-            )
-        };
+    vs::spawn_info_warmup(domains.names.clone());
+
+    // Hanya data esensial untuk render awal. Data per-tab (SSL/DNS/Web/Apps)
+    // dimuat malas oleh frontend lewat endpoint *-data saat tab dibuka,
+    // supaya pergantian domain tidak menunggu panggilan CLI per tab.
+    let (info, features) = if selected.is_empty() {
+        (None, vs::features().await)
+    } else {
+        tokio::join!(vs::info(&selected), vs::features())
+    };
 
     let disk_usage = match &info {
         Some(info) if info.domain == selected => vs::disk_cached(&info.username).await,
         _ => None,
     };
-    let nginx_content = vs::nginx_content(&selected).await;
-
     inertia::render(
         "VirtualServers",
         props! {
@@ -84,18 +59,9 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
             selected,
             info,
             features,
-            dnsRecords => dns_records,
-            redirects,
-            proxies,
-            scripts,
-            availableScripts => available_scripts,
-            phpVersions => php_versions,
-            phpIni => php_ini,
             watchedPhpIni => vs::WATCHED_PHP_INI,
-            sslInfo => ssl_info,
             diskUsage => disk_usage,
             nginxPath => vs::nginx_path(&selected),
-            nginxContent => nginx_content,
             webservers => vs::webserver_statuses(),
             activeWebserver => vs::active_webserver(),
         },
@@ -969,6 +935,72 @@ pub async fn disk_calc(session: Session, Valid(form): Valid<DiskCalcForm>) -> la
         )),
         false => invalid!(domain => "Perhitungan tidak dapat dimulai."),
     }
+}
+
+#[derive(Serialize)]
+pub struct SslDataResponse {
+    pub ssl_info: Option<vs::SslInfo>,
+}
+
+pub async fn ssl_data(Query(filters): Query<VsFilters>) -> Json<SslDataResponse> {
+    let domain = filters.domain.unwrap_or_default();
+    Json(SslDataResponse {
+        ssl_info: vs::ssl_info(&domain).await,
+    })
+}
+
+#[derive(Serialize)]
+pub struct DnsDataResponse {
+    pub records: Vec<vs::DnsRecord>,
+}
+
+pub async fn dns_data(Query(filters): Query<VsFilters>) -> Json<DnsDataResponse> {
+    let domain = filters.domain.unwrap_or_default();
+    Json(DnsDataResponse {
+        records: vs::dns_records(&domain).await,
+    })
+}
+
+#[derive(Serialize)]
+pub struct AppsDataResponse {
+    pub scripts: Vec<vs::InstalledScript>,
+    pub available_scripts: Vec<vs::AvailableScript>,
+}
+
+pub async fn apps_data(Query(filters): Query<VsFilters>) -> Json<AppsDataResponse> {
+    let domain = filters.domain.unwrap_or_default();
+    let (scripts, available_scripts) = tokio::join!(vs::installed_scripts(&domain), vs::available_scripts());
+    Json(AppsDataResponse {
+        scripts,
+        available_scripts,
+    })
+}
+
+#[derive(Serialize)]
+pub struct WebDataResponse {
+    pub redirects: Vec<vs::RedirectInfo>,
+    pub proxies: Vec<vs::ProxyInfo>,
+    pub php_ini: Vec<(String, String)>,
+    pub php_versions: Vec<String>,
+    pub nginx_content: String,
+}
+
+pub async fn web_data(Query(filters): Query<VsFilters>) -> Json<WebDataResponse> {
+    let domain = filters.domain.unwrap_or_default();
+    let (redirects, proxies, php_ini, php_versions, nginx_content) = tokio::join!(
+        vs::redirects(&domain),
+        vs::proxies(&domain),
+        vs::php_ini_values(&domain),
+        vs::php_versions(&domain),
+        vs::nginx_content(&domain),
+    );
+    Json(WebDataResponse {
+        redirects,
+        proxies,
+        php_ini,
+        php_versions,
+        nginx_content,
+    })
 }
 
 #[derive(Serialize)]

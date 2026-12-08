@@ -713,6 +713,40 @@ async fn the_first_selected_virtualserver_matches_its_details(app: Application) 
 }
 
 #[laravel::test]
+async fn lazy_virtualserver_data_endpoints_respond(app: Application) {
+    for path in [
+        "/virtualservers/ssl-data?domain=contoh.example.com",
+        "/virtualservers/dns-data?domain=contoh.example.com",
+        "/virtualservers/apps-data?domain=contoh.example.com",
+        "/virtualservers/web-data?domain=contoh.example.com",
+    ] {
+        app.get(path).await.assert_redirect_to("/login");
+    }
+
+    let session = json!({ "panel_username": "root" });
+    app.get("/virtualservers/ssl-data?domain=contoh.example.com")
+        .with_session(session.clone())
+        .await
+        .assert_ok()
+        .assert_see("ssl_info");
+    app.get("/virtualservers/dns-data?domain=contoh.example.com")
+        .with_session(session.clone())
+        .await
+        .assert_ok()
+        .assert_see("records");
+    app.get("/virtualservers/apps-data?domain=contoh.example.com")
+        .with_session(session.clone())
+        .await
+        .assert_ok()
+        .assert_see("scripts");
+    app.get("/virtualservers/web-data?domain=contoh.example.com")
+        .with_session(session)
+        .await
+        .assert_ok()
+        .assert_see("redirects");
+}
+
+#[laravel::test]
 async fn guests_are_redirected_from_the_ssl_endpoints(app: Application) {
     app.post("/virtualservers/cert-paths")
         .form([("domain", "example.com")])

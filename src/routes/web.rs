@@ -300,6 +300,10 @@ pub fn routes(route: &mut Router) {
         route.post("/virtualservers/script-live", virtual_servers::script_live);
         route.post("/virtualservers/disk-calc", virtual_servers::disk_calc);
         route.get("/virtualservers/disk-usage", virtual_servers::disk_usage_json);
+        route.get("/virtualservers/ssl-data", virtual_servers::ssl_data);
+        route.get("/virtualservers/dns-data", virtual_servers::dns_data);
+        route.get("/virtualservers/apps-data", virtual_servers::apps_data);
+        route.get("/virtualservers/web-data", virtual_servers::web_data);
         route.get("/virtualservers/logs", virtual_servers::logs_json);
         route.get("/virtualservers/op-log", virtual_servers::op_log);
         route.get("/awstats/report/{domain}", servers::awstats_report_file);

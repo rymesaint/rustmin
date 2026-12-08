@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 import AppLayout from '@/components/AppLayout.vue';
 import GlassCard from '@/components/GlassCard.vue';
@@ -103,18 +103,9 @@ interface Props {
     selected: string;
     info: VsInfo | null;
     features: FeatureDef[];
-    dnsRecords: DnsRecord[];
-    redirects: RedirectInfo[];
-    proxies: ProxyInfo[];
-    scripts: InstalledScript[];
-    availableScripts: AvailableScript[];
-    phpVersions: string[];
-    phpIni: [string, string][];
     watchedPhpIni: string[];
     diskUsage: DiskUsage | null;
-    sslInfo: SslInfo | null;
     nginxPath: string;
-    nginxContent: string;
     webservers?: WebServerStatus[];
     activeWebserver?: string | null;
 }
@@ -153,6 +144,108 @@ watch(activeTab, (tab) => {
     } catch {
         // Tab tetap berfungsi untuk kunjungan ini.
     }
+});
+
+const sslInfo = ref<SslInfo | null>(null);
+const dnsRecords = ref<DnsRecord[]>([]);
+const redirects = ref<RedirectInfo[]>([]);
+const proxies = ref<ProxyInfo[]>([]);
+const scripts = ref<InstalledScript[]>([]);
+const availableScripts = ref<AvailableScript[]>([]);
+const phpVersions = ref<string[]>([]);
+const phpIni = ref<[string, string][]>([]);
+const nginxContent = ref('');
+
+const tabDataLoaded = ref<Record<string, string>>({});
+
+async function fetchJson<T>(url: string): Promise<T> {
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+    return (await response.json()) as T;
+}
+
+async function loadTabData(tab: VsTab) {
+    const domain = props.selected;
+    if (!domain || (tab !== 'ssl' && tab !== 'dns' && tab !== 'apps' && tab !== 'web')) {
+        return;
+    }
+    if (tabDataLoaded.value[tab] === domain) {
+        return;
+    }
+    tabDataLoaded.value = { ...tabDataLoaded.value, [tab]: domain };
+    try {
+        if (tab === 'ssl') {
+            const data = await fetchJson<{ ssl_info: SslInfo | null }>(
+                `/virtualservers/ssl-data?domain=${encodeURIComponent(domain)}`,
+            );
+            if (props.selected === domain) {
+                sslInfo.value = data.ssl_info ?? null;
+            }
+        } else if (tab === 'dns') {
+            const data = await fetchJson<{ records: DnsRecord[] }>(
+                `/virtualservers/dns-data?domain=${encodeURIComponent(domain)}`,
+            );
+            if (props.selected === domain) {
+                dnsRecords.value = data.records ?? [];
+            }
+        } else if (tab === 'apps') {
+            const data = await fetchJson<{ scripts: InstalledScript[]; available_scripts: AvailableScript[] }>(
+                `/virtualservers/apps-data?domain=${encodeURIComponent(domain)}`,
+            );
+            if (props.selected === domain) {
+                scripts.value = data.scripts ?? [];
+                availableScripts.value = data.available_scripts ?? [];
+            }
+        } else {
+            const data = await fetchJson<{
+                redirects: RedirectInfo[];
+                proxies: ProxyInfo[];
+                php_ini: [string, string][];
+                php_versions: string[];
+                nginx_content: string;
+            }>(`/virtualservers/web-data?domain=${encodeURIComponent(domain)}`);
+            if (props.selected === domain) {
+                redirects.value = data.redirects ?? [];
+                proxies.value = data.proxies ?? [];
+                phpIni.value = data.php_ini ?? [];
+                phpVersions.value = data.php_versions ?? [];
+                nginxContent.value = data.nginx_content ?? '';
+            }
+        }
+        if (props.selected !== domain) {
+            tabDataLoaded.value = { ...tabDataLoaded.value, [tab]: '' };
+        }
+    } catch {
+        tabDataLoaded.value = { ...tabDataLoaded.value, [tab]: '' };
+    }
+}
+
+function invalidateTabData(tab: VsTab) {
+    tabDataLoaded.value = { ...tabDataLoaded.value, [tab]: '' };
+    void loadTabData(tab);
+}
+
+watch(
+    activeTab,
+    (tab) => {
+        void loadTabData(tab);
+    },
+    { immediate: true },
+);
+
+watch(
+    () => props.selected,
+    () => {
+        void loadTabData(activeTab.value);
+    },
+);
+
+onMounted(() => {
+    router.on('finish', (event: unknown) => {
+        const visit = (event as { detail?: { visit?: { method?: string } } }).detail?.visit;
+        if (visit?.method && visit.method !== 'get') {
+            invalidateTabData(activeTab.value);
+        }
+    });
 });
 
 function selectDomain(domain: string) {
@@ -239,6 +332,12 @@ function connectLog(op: string, title: string) {
     logSource.addEventListener('update', (event) => {
         const data = (event as MessageEvent).data as string;
         if (data === '</stream>') {
+            if (op === 'letsencrypt') {
+                invalidateTabData('ssl');
+            }
+            if (op === 'script') {
+                invalidateTabData('apps');
+            }
             logFinished.value = true;
             closeLogSource();
             setTimeout(() => router.reload(), 1500);
@@ -630,7 +729,7 @@ const appDbType = ref('mysql');
 const appDbName = ref('');
 const appNewDb = ref(false);
 const availableOptions = computed(() =>
-    props.availableScripts.map((s) => ({
+    availableScripts.value.map((s) => ({
         value: s.script_type,
         label: s.name ? `${s.name} (${s.script_type})` : s.script_type,
     })),
@@ -651,8 +750,8 @@ async function submitScript() {
 // --- DNS ---
 
 const dnsEnabled = computed(() => props.info?.features.includes('dns') ?? false);
-const hasSpf = computed(() => props.dnsRecords.some((r) => r.record_type === 'TXT' && r.value.includes('v=spf1')));
-const hasDmarc = computed(() => props.dnsRecords.some((r) => r.name.includes('_dmarc')));
+const hasSpf = computed(() => dnsRecords.value.some((r) => r.record_type === 'TXT' && r.value.includes('v=spf1')));
+const hasDmarc = computed(() => dnsRecords.value.some((r) => r.name.includes('_dmarc')));
 
 const newRecordName = ref('');
 const newRecordType = ref('A');
@@ -701,10 +800,10 @@ function submitDnsRemove() {
 
 // --- Web configuration ---
 
-const nginxText = ref(props.nginxContent);
+const nginxText = ref('');
 
 watch(
-    () => [props.selected, props.nginxContent] as const,
+    () => [props.selected, nginxContent.value] as const,
     ([, content]) => {
         nginxText.value = content;
     },
@@ -758,7 +857,7 @@ function submitDirProxyDelete() {
 const phpIniValues = reactive<Record<string, string>>({});
 
 watch(
-    () => [props.selected, props.phpIni] as const,
+    () => [props.selected, phpIni.value] as const,
     ([, pairs]) => {
         for (const key of props.watchedPhpIni) {
             phpIniValues[key] = pairs.find(([name]) => name === key)?.[1] ?? '';
