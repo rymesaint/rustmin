@@ -18,6 +18,86 @@ type CachedVersions = HashMap<String, (Instant, Vec<String>)>;
 
 static PHP_VERSIONS_CACHE: Mutex<Option<CachedVersions>> = Mutex::new(None);
 
+const DETAIL_CACHE_TTL: Duration = Duration::from_secs(120);
+
+macro_rules! detail_cache {
+    ($static_name:ident, $get_name:ident, $put_name:ident, $clear_name:ident, $value:ty) => {
+        static $static_name: Mutex<Option<HashMap<String, (Instant, $value)>>> = Mutex::new(None);
+
+        fn $get_name(domain: &str) -> Option<$value> {
+            if let Ok(cache) = $static_name.lock()
+                && let Some((at, value)) = cache.as_ref().and_then(|map| map.get(domain))
+                && at.elapsed() < DETAIL_CACHE_TTL
+            {
+                return Some(value.clone());
+            }
+            None
+        }
+
+        fn $put_name(domain: &str, value: $value) {
+            if let Ok(mut cache) = $static_name.lock() {
+                cache
+                    .get_or_insert_with(HashMap::new)
+                    .insert(domain.to_string(), (Instant::now(), value));
+            }
+        }
+
+        fn $clear_name(domain: &str) {
+            if let Ok(mut cache) = $static_name.lock()
+                && let Some(map) = cache.as_mut()
+            {
+                map.remove(domain);
+            }
+        }
+    };
+}
+
+detail_cache!(
+    SSL_CACHE,
+    ssl_cache_get,
+    ssl_cache_put,
+    ssl_cache_clear,
+    Option<SslInfo>
+);
+detail_cache!(DNS_CACHE, dns_cache_get, dns_cache_put, dns_cache_clear, Vec<DnsRecord>);
+detail_cache!(
+    REDIRECTS_CACHE,
+    redirects_cache_get,
+    redirects_cache_put,
+    redirects_cache_clear,
+    Vec<RedirectInfo>
+);
+detail_cache!(
+    PROXIES_CACHE,
+    proxies_cache_get,
+    proxies_cache_put,
+    proxies_cache_clear,
+    Vec<ProxyInfo>
+);
+detail_cache!(
+    SCRIPTS_CACHE,
+    scripts_cache_get,
+    scripts_cache_put,
+    scripts_cache_clear,
+    Vec<InstalledScript>
+);
+detail_cache!(
+    PHP_INI_CACHE,
+    php_ini_cache_get,
+    php_ini_cache_put,
+    php_ini_cache_clear,
+    Vec<(String, String)>
+);
+
+pub fn invalidate_detail_caches(domain: &str) {
+    ssl_cache_clear(domain);
+    dns_cache_clear(domain);
+    redirects_cache_clear(domain);
+    proxies_cache_clear(domain);
+    scripts_cache_clear(domain);
+    php_ini_cache_clear(domain);
+}
+
 pub fn invalidate_info(domains: &[&str]) {
     if let Ok(mut cache) = INFO_CACHE.lock()
         && let Some(map) = cache.as_mut()
@@ -25,6 +105,9 @@ pub fn invalidate_info(domains: &[&str]) {
         for domain in domains {
             map.remove(*domain);
         }
+    }
+    for domain in domains {
+        invalidate_detail_caches(domain);
     }
 }
 
@@ -347,7 +430,7 @@ async fn legacy_info(domain: &str) -> Option<VsInfo> {
 
     if let Ok(cache) = INFO_CACHE.lock()
         && let Some((at, info)) = cache.as_ref().and_then(|map| map.get(domain))
-        && at.elapsed() < Duration::from_secs(45)
+        && at.elapsed() < Duration::from_secs(120)
     {
         return Some(info.clone());
     }
@@ -715,8 +798,12 @@ pub async fn ssl_info(domain: &str) -> Option<SslInfo> {
     if !valid_domain(domain) {
         return None;
     }
+    if let Some(cached) = ssl_cache_get(domain) {
+        return cached;
+    }
     let (_, out) = run(&["get-ssl", "--domain", domain], None).await;
     if out.trim().is_empty() {
+        ssl_cache_put(domain, None);
         return None;
     }
 
@@ -740,11 +827,13 @@ pub async fn ssl_info(domain: &str) -> Option<SslInfo> {
         }
     }
 
-    if info.cn.is_empty() && info.cert_file.is_empty() {
+    let result = if info.cn.is_empty() && info.cert_file.is_empty() {
         None
     } else {
         Some(info)
-    }
+    };
+    ssl_cache_put(domain, result.clone());
+    result
 }
 
 pub fn valid_cert_only(cert: &str) -> bool {
@@ -752,10 +841,12 @@ pub fn valid_cert_only(cert: &str) -> bool {
 }
 
 pub async fn install_cert_newkey(domain: &str, cert: &str) -> bool {
+    invalidate_detail_caches(domain);
     valid_domain(domain) && valid_cert_only(cert) && run(&["install-cert-newkey", domain], Some(cert)).await.0
 }
 
 pub async fn install_cert_path_newkey(domain: &str, cert_path: &str) -> bool {
+    invalidate_detail_caches(domain);
     valid_domain(domain)
         && valid_cert_path(cert_path)
         && run(&["install-cert-path-newkey", domain, cert_path], None).await.0
@@ -777,6 +868,7 @@ async fn legacy_install_cert_paths(domain: &str, cert_path: &str, key_path: &str
 }
 
 pub async fn remove_cert(domain: &str) -> bool {
+    invalidate_detail_caches(domain);
     valid_domain(domain) && run(&["remove-cert", domain], None).await.0
 }
 
@@ -1318,38 +1410,63 @@ pub async fn php_versions(domain: &str) -> Vec<String> {
 }
 
 pub async fn dns_records(domain: &str) -> Vec<DnsRecord> {
-    match native_row(domain).await {
+    if let Some(cached) = dns_cache_get(domain) {
+        return cached;
+    }
+    let result = match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_records(&row).await,
         None => legacy_dns_records(domain).await,
-    }
+    };
+    dns_cache_put(domain, result.clone());
+    result
 }
 
 pub async fn redirects(domain: &str) -> Vec<RedirectInfo> {
-    match native_row(domain).await {
+    if let Some(cached) = redirects_cache_get(domain) {
+        return cached;
+    }
+    let result = match native_row(domain).await {
         Some(row) => crate::services::native_vs::redirects(&row).await,
         None => legacy_redirects(domain).await,
-    }
+    };
+    redirects_cache_put(domain, result.clone());
+    result
 }
 
 pub async fn proxies(domain: &str) -> Vec<ProxyInfo> {
-    match native_row(domain).await {
+    if let Some(cached) = proxies_cache_get(domain) {
+        return cached;
+    }
+    let result = match native_row(domain).await {
         Some(row) => crate::services::native_vs::proxies_list(&row).await,
         None => legacy_proxies(domain).await,
-    }
+    };
+    proxies_cache_put(domain, result.clone());
+    result
 }
 
 pub async fn installed_scripts(domain: &str) -> Vec<InstalledScript> {
-    match native_row(domain).await {
+    if let Some(cached) = scripts_cache_get(domain) {
+        return cached;
+    }
+    let result = match native_row(domain).await {
         Some(row) => crate::services::native_vs::installed_scripts(&row).await,
         None => legacy_installed_scripts(domain).await,
-    }
+    };
+    scripts_cache_put(domain, result.clone());
+    result
 }
 
 pub async fn php_ini_values(domain: &str) -> Vec<(String, String)> {
-    match native_row(domain).await {
+    if let Some(cached) = php_ini_cache_get(domain) {
+        return cached;
+    }
+    let result = match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_ini_map(&row),
         None => legacy_php_ini_values(domain).await,
-    }
+    };
+    php_ini_cache_put(domain, result.clone());
+    result
 }
 
 pub fn webserver_statuses() -> Vec<crate::services::native_vs::WebServerStatus> {
@@ -1436,6 +1553,7 @@ pub async fn start_delete(domain: &str) -> bool {
 }
 
 pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::install_cert(&row, cert, key, chain).await,
         None => legacy_install_cert(domain, cert, key, chain).await,
@@ -1443,6 +1561,7 @@ pub async fn install_cert(domain: &str, cert: &str, key: &str, chain: &str) -> b
 }
 
 pub async fn install_cert_paths(domain: &str, cert_path: &str, key_path: &str, chain_path: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::install_cert_paths(&row, cert_path, key_path, chain_path).await,
         None => legacy_install_cert_paths(domain, cert_path, key_path, chain_path).await,
@@ -1450,6 +1569,7 @@ pub async fn install_cert_paths(domain: &str, cert_path: &str, key_path: &str, c
 }
 
 pub async fn self_signed(domain: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => {
             crate::services::native_vs::self_signed(
@@ -1473,6 +1593,7 @@ pub async fn self_signed(domain: &str) -> bool {
 }
 
 pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => {
             if csr {
@@ -1486,6 +1607,7 @@ pub async fn generate_cert(domain: &str, csr: bool, fields: &CertFields) -> bool
 }
 
 pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
+    invalidate_detail_caches(domain);
     let _ = check_first;
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::start_letsencrypt(&row),
@@ -1494,6 +1616,7 @@ pub async fn start_letsencrypt(domain: &str, check_first: bool) -> bool {
 }
 
 pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, ttl: u32) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_add(&row, name, record_type, value, ttl).await,
         None => legacy_dns_add(domain, name, record_type, value, ttl).await,
@@ -1501,6 +1624,7 @@ pub async fn dns_add(domain: &str, name: &str, record_type: &str, value: &str, t
 }
 
 pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_remove(&row, name, record_type, value).await,
         None => legacy_dns_remove(domain, name, record_type, value).await,
@@ -1508,6 +1632,7 @@ pub async fn dns_remove(domain: &str, name: &str, record_type: &str, value: &str
 }
 
 pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::dns_option(&row, option, enabled).await,
         None => legacy_dns_option(domain, option, enabled).await,
@@ -1515,6 +1640,7 @@ pub async fn dns_option(domain: &str, option: &str, enabled: bool) -> bool {
 }
 
 pub async fn web_proxy(domain: &str, url: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::web_proxy(&row, url).await,
         None => legacy_web_proxy(domain, url).await,
@@ -1522,6 +1648,7 @@ pub async fn web_proxy(domain: &str, url: &str) -> bool {
 }
 
 pub async fn php_version(domain: &str, version: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_version(&row, version).await,
         None => legacy_php_version(domain, version).await,
@@ -1529,6 +1656,7 @@ pub async fn php_version(domain: &str, version: &str) -> bool {
 }
 
 pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_mode(&row, mode, fpm_mode).await,
         None => legacy_php_mode(domain, mode, fpm_mode).await,
@@ -1536,6 +1664,7 @@ pub async fn php_mode(domain: &str, mode: &str, fpm_mode: &str) -> bool {
 }
 
 pub async fn php_log(domain: &str, enabled: bool) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_log(&row, enabled).await,
         None => legacy_php_log(domain, enabled).await,
@@ -1543,6 +1672,7 @@ pub async fn php_log(domain: &str, enabled: bool) -> bool {
 }
 
 pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::php_ini_set(&row, directive, value).await,
         None => legacy_php_ini_set(domain, directive, value).await,
@@ -1550,6 +1680,7 @@ pub async fn php_ini_set(domain: &str, directive: &str, value: &str) -> bool {
 }
 
 pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::redirect_create(&row, path, dest, exact).await,
         None => legacy_redirect_create(domain, path, dest, exact).await,
@@ -1557,6 +1688,7 @@ pub async fn redirect_create(domain: &str, path: &str, dest: &str, exact: bool) 
 }
 
 pub async fn redirect_delete(domain: &str, path: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::redirect_delete(&row, path).await,
         None => legacy_redirect_delete(domain, path).await,
@@ -1564,6 +1696,7 @@ pub async fn redirect_delete(domain: &str, path: &str) -> bool {
 }
 
 pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::proxy_create(&row, path, url).await,
         None => legacy_proxy_create(domain, path, url).await,
@@ -1571,6 +1704,7 @@ pub async fn proxy_create(domain: &str, path: &str, url: &str) -> bool {
 }
 
 pub async fn proxy_delete(domain: &str, path: &str) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::proxy_delete(&row, path).await,
         None => legacy_proxy_delete(domain, path).await,
@@ -1585,6 +1719,7 @@ pub async fn start_script(
     db_name: &str,
     new_db: bool,
 ) -> bool {
+    invalidate_detail_caches(domain);
     match native_row(domain).await {
         Some(row) => crate::services::native_vs::start_script(&row, script_type, path, db_type, db_name, new_db),
         None => legacy_start_script(domain, script_type, path, db_type, db_name, new_db).await,
@@ -1594,7 +1729,8 @@ pub async fn start_script(
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_info, valid_cert_path, valid_domain, valid_feature, valid_pem_pair, valid_php_directive,
+        DnsRecord, SslInfo, dns_cache_get, dns_cache_put, invalidate_detail_caches, parse_info, ssl_cache_get,
+        ssl_cache_put, valid_cert_path, valid_domain, valid_feature, valid_pem_pair, valid_php_directive,
         valid_record_value, valid_script_type, valid_url, valid_user,
     };
 
@@ -1638,5 +1774,34 @@ mod tests {
         );
         let serialized = serde_json::to_string(&info).expect("serializes");
         assert!(!serialized.contains("SECRET"));
+    }
+
+    #[test]
+    fn detail_caches_store_and_invalidate_per_domain() {
+        let domain = "cache-uji.example.com";
+        dns_cache_put(
+            domain,
+            vec![DnsRecord {
+                name: domain.to_string(),
+                record_type: "A".to_string(),
+                value: "192.0.2.1".to_string(),
+            }],
+        );
+        ssl_cache_put(
+            domain,
+            Some(SslInfo {
+                cn: domain.to_string(),
+                ..Default::default()
+            }),
+        );
+        assert_eq!(dns_cache_get(domain).expect("dns cached").len(), 1);
+        assert_eq!(
+            ssl_cache_get(domain).expect("ssl cached").expect("ssl present").cn,
+            domain
+        );
+
+        invalidate_detail_caches(domain);
+        assert!(dns_cache_get(domain).is_none());
+        assert!(ssl_cache_get(domain).is_none());
     }
 }
