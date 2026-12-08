@@ -76,6 +76,14 @@ function isManageable(user: LocalUser): boolean {
     return user.uid >= 1000 && user.username !== 'nobody';
 }
 
+function canSetSystemPassword(user: LocalUser): boolean {
+    return user.username !== 'nobody' && (user.uid >= 1000 || user.username === 'root');
+}
+
+function needsCurrentPassword(user: LocalUser): boolean {
+    return user.username === 'root' || user.username === props.user;
+}
+
 const createUserForm = useForm({
     username: '',
     gecos: '',
@@ -97,12 +105,13 @@ const passwordForm = useForm({
     username: '',
     password: '',
     password_confirmation: '',
+    current_password: '',
 });
 
 function openPassword(user: LocalUser) {
     passwordTarget.value = user;
     passwordForm.username = user.username;
-    passwordForm.reset('password', 'password_confirmation');
+    passwordForm.reset('password', 'password_confirmation', 'current_password');
 }
 
 function submitPassword() {
@@ -111,7 +120,7 @@ function submitPassword() {
         onSuccess: () => {
             passwordTarget.value = null;
         },
-        onFinish: () => passwordForm.reset('password', 'password_confirmation'),
+        onFinish: () => passwordForm.reset('password', 'password_confirmation', 'current_password'),
     });
 }
 
@@ -228,25 +237,30 @@ function submitCreateGroup() {
                                         href="/account/password"
                                         class="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/70 transition hover:border-white/20 hover:text-white"
                                     >
-                                        Ganti password
+                                        Password panel
                                     </Link>
-                                    <template v-else-if="isManageable(user)">
-                                        <button
-                                            type="button"
-                                            class="rounded-md border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200 transition hover:bg-indigo-400/20"
-                                            @click="openPassword(user)"
-                                        >
-                                            Password
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20"
-                                            @click="deleteTarget = user"
-                                        >
-                                            Hapus
-                                        </button>
-                                    </template>
-                                    <span v-else class="text-[11px] text-white/25">sistem</span>
+                                    <button
+                                        v-if="canSetSystemPassword(user)"
+                                        type="button"
+                                        class="rounded-md border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+                                        @click="openPassword(user)"
+                                    >
+                                        Password SSH
+                                    </button>
+                                    <button
+                                        v-if="isManageable(user) && user.username !== props.user"
+                                        type="button"
+                                        class="rounded-md border border-rose-400/25 bg-rose-400/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-400/20"
+                                        @click="deleteTarget = user"
+                                    >
+                                        Hapus
+                                    </button>
+                                    <span
+                                        v-if="!canSetSystemPassword(user) && user.username !== props.user"
+                                        class="text-[11px] text-white/25"
+                                    >
+                                        sistem
+                                    </span>
                                 </div>
                             </td>
                         </tr>
@@ -491,6 +505,27 @@ function submitCreateGroup() {
                     sistem user (SSH/FTP), bukan password login panel.
                 </p>
                 <form class="mt-5 space-y-4" @submit.prevent="submitPassword">
+                    <div v-if="needsCurrentPassword(passwordTarget)">
+                        <label
+                            class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"
+                            for="modal-current-password"
+                        >
+                            Password panel Anda
+                        </label>
+                        <input
+                            id="modal-current-password"
+                            v-model="passwordForm.current_password"
+                            type="password"
+                            autocomplete="current-password"
+                            class="glass-input"
+                        />
+                        <p class="mt-1.5 text-xs text-white/40">
+                            Wajib untuk mengubah password sistem root/akun sendiri.
+                        </p>
+                        <p v-if="passwordForm.errors.current_password" class="mt-1.5 text-xs text-rose-300">
+                            {{ passwordForm.errors.current_password }}
+                        </p>
+                    </div>
                     <div>
                         <label
                             class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-white/50"

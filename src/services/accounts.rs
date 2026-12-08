@@ -126,6 +126,18 @@ pub async fn change_password(username: &str, password: &str) -> bool {
     run_helper(&["change-password", username], Some(&line)).await
 }
 
+/// Password sistem boleh diubah untuk user biasa dan root; akun sistem
+/// lain (uid < 1000 selain root) dan `nobody` tidak boleh.
+pub fn system_password_target_allowed(username: &str, uid: u32) -> bool {
+    username != "nobody" && (uid >= 1000 || username == "root")
+}
+
+/// Root dan akun sendiri bersifat sensitif: wajib konfirmasi password
+/// panel aktor sebelum password sistemnya diubah.
+pub fn system_password_is_sensitive(username: &str, actor: &str) -> bool {
+    username == "root" || username == actor
+}
+
 pub async fn create_user(username: &str, gecos: &str, shell: &str, create_home: bool, password: Option<&str>) -> bool {
     let homeflag = if create_home { "1" } else { "0" };
     let line = password
@@ -167,4 +179,25 @@ async fn run_helper(args: &[&str], stdin_data: Option<&str>) -> bool {
     }
 
     child.wait().await.map(|status| status.success()).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{system_password_is_sensitive, system_password_target_allowed};
+
+    #[test]
+    fn system_password_targets_include_root_but_not_other_system_accounts() {
+        assert!(system_password_target_allowed("root", 0));
+        assert!(system_password_target_allowed("rumod", 1000));
+        assert!(!system_password_target_allowed("daemon", 1));
+        assert!(!system_password_target_allowed("nobody", 65534));
+    }
+
+    #[test]
+    fn root_and_self_system_password_changes_are_sensitive() {
+        assert!(system_password_is_sensitive("root", "rumod"));
+        assert!(system_password_is_sensitive("root", "root"));
+        assert!(system_password_is_sensitive("rumod", "rumod"));
+        assert!(!system_password_is_sensitive("rumod", "admin"));
+    }
 }

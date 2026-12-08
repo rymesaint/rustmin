@@ -75,6 +75,7 @@ pub struct SetPassword {
     pub password: String,
     #[validate(required)]
     pub password_confirmation: String,
+    pub current_password: Option<String>,
 }
 
 #[laravel::input]
@@ -232,19 +233,32 @@ pub async fn set_password(session: Session, Valid(form): Valid<SetPassword>) -> 
         invalid!(username => "Pengguna tidak ditemukan.");
     };
 
-    if user.uid < 1000 || target == "root" {
-        invalid!(username => "Gunakan halaman Ganti Password untuk akun ini.");
+    if !accounts::system_password_target_allowed(&target, user.uid) {
+        invalid!(username => "Akun sistem ini tidak dapat diubah passwordnya dari panel.");
     }
 
-    if target == actor {
-        invalid!(username => "Gunakan halaman Ganti Password untuk akun sendiri.");
+    if accounts::system_password_is_sensitive(&target, &actor) {
+        let panel_user = PanelUser::first_where(PanelUser::username.eq(&actor)).await?;
+        let current_ok = match &panel_user {
+            Some(user) => match &user.password_hash {
+                Some(hash) => hash::check(form.current_password.as_deref().unwrap_or_default(), hash).await,
+                None => false,
+            },
+            None => false,
+        };
+        if !current_ok {
+            invalid!(current_password => "Password panel Anda salah.");
+        }
     }
 
     let ok = accounts::change_password(&target, &form.password).await;
     tracing::info!(actor, target = %target, ok, "user password set");
 
     match ok {
-        true => Ok(Redirect::back().with("status", format!("Password {target} diubah."))),
+        true => Ok(Redirect::back().with(
+            "status",
+            format!("Password sistem {target} diubah. Password panel tidak ikut berubah."),
+        )),
         false => invalid!(password => "Perubahan password gagal."),
     }
 }

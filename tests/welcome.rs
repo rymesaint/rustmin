@@ -766,6 +766,64 @@ async fn changing_own_password_only_changes_the_panel_password(app: Application)
 }
 
 #[laravel::test]
+async fn changing_root_system_password_requires_the_panel_password(app: Application) {
+    let shadow_entry = |name: &str| {
+        std::fs::read_to_string("/etc/shadow").ok().and_then(|text| {
+            text.lines()
+                .find(|line| line.starts_with(&format!("{name}:")))
+                .map(str::to_string)
+        })
+    };
+    let root_before = shadow_entry("root");
+    let daemon_before = shadow_entry("daemon");
+
+    laravel::model::create!(app::models::PanelUser {
+        username: "root",
+        name: "root",
+        role: "admin",
+        password_hash: "sup3r-secret",
+        totp_secret: None::<String>,
+        totp_enabled: false,
+        totp_recovery_hashes: None::<String>,
+        last_login_at: None,
+    })
+    .await
+    .expect("panel user created");
+
+    // Password panel salah: perubahan password sistem root harus ditolak
+    // sebelum chpasswd dipanggil.
+    app.post("/users/password")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("username", "root"),
+            ("password", "password-baru-123"),
+            ("password_confirmation", "password-baru-123"),
+            ("current_password", "salah-password"),
+        ])
+        .await
+        .assert_redirect();
+
+    // Akun sistem selain root tetap tidak boleh diubah dari panel.
+    app.post("/users/password")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("username", "daemon"),
+            ("password", "password-baru-123"),
+            ("password_confirmation", "password-baru-123"),
+            ("current_password", "sup3r-secret"),
+        ])
+        .await
+        .assert_redirect();
+
+    if let Some(before) = root_before {
+        assert_eq!(shadow_entry("root").as_deref(), Some(before.as_str()));
+    }
+    if let Some(before) = daemon_before {
+        assert_eq!(shadow_entry("daemon").as_deref(), Some(before.as_str()));
+    }
+}
+
+#[laravel::test]
 async fn a_wrong_local_password_is_rejected(app: Application) {
     laravel::model::create!(app::models::PanelUser {
         username: "admin",
