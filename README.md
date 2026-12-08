@@ -128,6 +128,7 @@ see [`docs/INSTALLATION.md`](docs/INSTALLATION.md) and [`docs/DEPLOYMENT.md`](do
 - [Migration from Virtualmin](docs/MIGRATION.md) — adopting existing Virtualmin domains into RustMin, step by step
 - [Legacy Virtualmin coexistence](docs/LEGACY-VIRTUALMIN.md) — what still goes through the Virtualmin CLI and why
 - [Development](docs/DEVELOPMENT.md) — local setup, test/lint commands, and contribution conventions
+- [Benchmarks](docs/BENCHMARK.md) — measured RustMin vs Webmin/Virtualmin numbers and component timings
 
 ## Project structure
 

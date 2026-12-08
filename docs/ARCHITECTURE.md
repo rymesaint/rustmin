@@ -125,7 +125,8 @@ outputs for Nginx/Apache then carry a note that certificate lines must be added 
 ## Performance notes
 
 The expensive operations on a Virtualmin-backed server are Virtualmin CLI invocations (~1–3.5 s each), so the
-panel caches aggressively and loads lazily:
+panel caches aggressively and loads lazily. Measured before/after numbers are tabulated in
+[Benchmarks](BENCHMARK.md):
 
 - Domain list: 300 s. Domain info: 300 s. Per-domain details typically needed only on their own tab
   (SSL, DNS, redirects/proxies, installed scripts, PHP ini): **lazy-loaded** via JSON endpoints
