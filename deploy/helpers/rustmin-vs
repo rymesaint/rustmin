@@ -72,8 +72,11 @@ case "$cmd" in
     domain="${1:-}"; valid_domain "$domain" || exit 1
     dest=$(nginx_path "$domain")
     backup=$(write_validated "$dest") || exit 1
+    mkdir -p /etc/nginx/sites-enabled
+    ln -sf "../sites-available/$domain.conf" "/etc/nginx/sites-enabled/$domain.conf"
     if ! nginx -t >/dev/null 2>&1; then
       restore_backup "$dest" "$backup"
+      [ -z "$backup" ] && rm -f -- "/etc/nginx/sites-enabled/$domain.conf"
       nginx -t >/dev/null 2>&1 || true
       exit 1
     fi
@@ -107,9 +110,12 @@ case "$cmd" in
     if [[ "$state" == "disable" ]]; then
       [ -f "$dest" ] || exit 1
       mv -- "$dest" "$dest.disabled" || exit 1
+      rm -f -- "/etc/nginx/sites-enabled/$domain.conf"
     elif [[ "$state" == "enable" ]]; then
       [ -f "$dest.disabled" ] || exit 1
       mv -- "$dest.disabled" "$dest" || exit 1
+      mkdir -p /etc/nginx/sites-enabled
+      ln -sf "../sites-available/$domain.conf" "/etc/nginx/sites-enabled/$domain.conf"
     else
       exit 1
     fi

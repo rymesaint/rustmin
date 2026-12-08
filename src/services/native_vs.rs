@@ -184,10 +184,12 @@ async fn exec(helper: &str, args: &[&str], stdin_data: Option<&str>) -> (bool, S
         let _ = stdin.write_all(data.as_bytes()).await;
     }
     match child.wait_with_output().await {
-        Ok(output) => (
-            output.status.success(),
-            String::from_utf8_lossy(&output.stdout).to_string(),
-        ),
+        Ok(output) if output.status.success() => (true, String::from_utf8_lossy(&output.stdout).to_string()),
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            (false, format!("{stdout}{stderr}").trim().to_string())
+        }
         Err(_) => (false, String::new()),
     }
 }
@@ -392,16 +394,136 @@ async fn write_zone_row(row: &VirtualServer) -> bool {
     vs_run(&["write-zone", &row.domain], Some(&content)).await.0
 }
 
-async fn write_all_files(row: &VirtualServer) -> bool {
-    if has_feature(row, "web") && !write_pool(row).await {
-        return false;
+async fn write_all_files(log: &mut OpLog, row: &VirtualServer) -> bool {
+    let mut step = 0usize;
+
+    if has_feature(row, "web") {
+        step += 1;
+        let socket = socket_path(&row.php_version, &row.pool_id);
+        log_line(
+            log,
+            &format!(
+                "[{step}] php-fpm: menulis pool {} (PHP {}, socket {socket})…",
+                row.pool_id, row.php_version
+            ),
+        )
+        .await;
+        let (ok, out) = vs_run(
+            &["write-pool", &row.pool_id, &row.php_version],
+            Some(&pool_template(row)),
+        )
+        .await;
+        log_result(
+            log,
+            ok,
+            &format!("Pool PHP-FPM {} ditulis dan lolos validasi php-fpm -t.", row.pool_id),
+            "Pool PHP-FPM gagal ditulis/divalidasi",
+            &out,
+        )
+        .await;
+        if !ok {
+            return false;
+        }
     }
-    if has_feature(row, "dns") && !write_zone_row(row).await {
-        return false;
+
+    if has_feature(row, "dns") {
+        step += 1;
+        let ip = server_ip(row);
+        log_line(
+            log,
+            &format!("[{step}] dns: menulis zone BIND {} (IP {ip})…", row.domain),
+        )
+        .await;
+        let content = zone_template(&row.domain, &ip, has_feature(row, "mail"));
+        let (ok, out) = vs_run(&["write-zone", &row.domain], Some(&content)).await;
+        log_result(
+            log,
+            ok,
+            &format!("Zone BIND {} ditulis dan lolos named-checkzone.", row.domain),
+            "Zone BIND gagal ditulis/divalidasi",
+            &out,
+        )
+        .await;
+        if !ok {
+            return false;
+        }
     }
-    if has_feature(row, "web") && !write_web(row).await {
-        return false;
+
+    if has_feature(row, "web") {
+        step += 1;
+        let webserver = webserver_of(row);
+        let target_desc = match webserver.as_str() {
+            "caddy" => "/etc/caddy/Caddyfile (section rustmin)".to_string(),
+            "apache" => format!(
+                "/etc/apache2/sites-available/{}.conf (+ symlink sites-enabled)",
+                row.domain
+            ),
+            _ => format!(
+                "/etc/nginx/sites-available/{}.conf (+ symlink sites-enabled)",
+                row.domain
+            ),
+        };
+        log_line(
+            log,
+            &format!("[{step}] web: memakai web server {webserver} untuk {}…", row.domain),
+        )
+        .await;
+        log_line(log, &format!("[{step}] web: menulis konfigurasi ke {target_desc}…")).await;
+        let rendered = match render_web_content(&webserver, &row.ip_address, &vhost_template(row)) {
+            Ok(rendered) => rendered,
+            Err(e) => {
+                log_line(log, &format!("[GAGAL] Render konfigurasi {webserver} gagal: {e}")).await;
+                return false;
+            }
+        };
+        let cmd = match webserver.as_str() {
+            "caddy" => "write-caddy",
+            "apache" => "write-apache",
+            _ => "write-nginx",
+        };
+        let (ok, out) = vs_run(&[cmd, &row.domain], Some(&rendered)).await;
+        log_result(
+            log,
+            ok,
+            &format!(
+                "Konfigurasi {webserver} untuk {} ditulis dan lolos validasi.",
+                row.domain
+            ),
+            &format!("Konfigurasi {webserver} gagal ditulis/divalidasi"),
+            &out,
+        )
+        .await;
+        if !ok {
+            return false;
+        }
+        match webserver_statuses().into_iter().find(|s| s.id == webserver) {
+            Some(status) if status.active => {
+                log_line(
+                    log,
+                    &format!(
+                        "[OK] Layanan {} aktif — konfigurasi dimuat ulang otomatis.",
+                        status.unit
+                    ),
+                )
+                .await;
+            }
+            Some(status) => {
+                log_line(
+                    log,
+                    &format!(
+                        "[INFO] Layanan {} tidak aktif — konfigurasi hanya ditulis dan tidak dinyalakan otomatis. Aktifkan lewat Server Modules bila ingin dipakai.",
+                        status.unit
+                    ),
+                )
+                .await;
+            }
+            None => {
+                log_line(log, &format!("[INFO] Status layanan {webserver} tidak terbaca.")).await;
+            }
+        }
     }
+
+    log_line(log, "[OK] Semua file konfigurasi selesai ditulis.").await;
     true
 }
 
@@ -432,6 +554,27 @@ async fn finish_op(mut log: OpLog) {
     let _ = log.child.kill().await;
 }
 
+fn first_detail(output: &str) -> String {
+    let line = output
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("tanpa output dari helper");
+    let mut text = line.to_string();
+    if text.chars().count() > 300 {
+        text = text.chars().take(300).collect();
+    }
+    text
+}
+
+async fn log_result(log: &mut OpLog, ok: bool, success: &str, failure: &str, output: &str) {
+    if ok {
+        log_line(log, &format!("[OK] {success}")).await;
+    } else {
+        log_line(log, &format!("[GAGAL] {failure}: {}", first_detail(output))).await;
+    }
+}
+
 fn sanitize_ident(value: &str) -> String {
     let cleaned: String = value
         .chars()
@@ -443,34 +586,140 @@ fn sanitize_ident(value: &str) -> String {
 async fn maybe_create_databases(log: &mut OpLog, row: &VirtualServer, features: &[String], password: &str) {
     let ident = sanitize_ident(&row.username);
     if ident.is_empty() {
+        log_line(log, "[db] Username tidak valid untuk nama database — dilewati.").await;
         return;
     }
+    let mut any = false;
     if features.iter().any(|f| f == "mysql") {
+        any = true;
         log_line(log, &format!("[db] Membuat database MariaDB {ident}…")).await;
         if mysql::create_database(&ident, "utf8mb4", "utf8mb4_general_ci").await {
+            log_line(log, &format!("[OK] Database MariaDB {ident} dibuat.")).await;
             let privs = mysql::PRIVILEGES.join(",");
-            let _ = mysql::create_user(&ident, "%", password, &privs).await;
+            let user_ok = mysql::create_user(&ident, "%", password, &privs).await;
+            log_result(
+                log,
+                user_ok,
+                &format!("User MariaDB {ident}@% dibuat dengan hak pada database {ident}."),
+                "User MariaDB gagal dibuat",
+                "",
+            )
+            .await;
+        } else {
+            log_line(log, &format!("[GAGAL] Database MariaDB {ident} tidak dapat dibuat.")).await;
         }
     }
     if features.iter().any(|f| f == "postgres") {
+        any = true;
         log_line(log, &format!("[db] Membuat database PostgreSQL {ident}…")).await;
-        let _ = postgres::create_database("5432", &ident).await;
-        let _ = postgres::create_user("5432", &ident, password).await;
+        let db_ok = postgres::create_database("5432", &ident).await;
+        log_result(
+            log,
+            db_ok,
+            &format!("Database PostgreSQL {ident} dibuat."),
+            "Database PostgreSQL gagal dibuat",
+            "",
+        )
+        .await;
+        if db_ok {
+            let user_ok = postgres::create_user("5432", &ident, password).await;
+            log_result(
+                log,
+                user_ok,
+                &format!("User PostgreSQL {ident} dibuat."),
+                "User PostgreSQL gagal dibuat",
+                "",
+            )
+            .await;
+        }
+    }
+    if !any {
+        log_line(
+            log,
+            "[db] Tidak ada fitur database yang diminta — pembuatan database dilewati.",
+        )
+        .await;
     }
 }
 
-async fn cleanup_partial(row: &VirtualServer, delete_user: bool) {
-    let _ = remove_web(row).await;
+async fn cleanup_partial(log: &mut OpLog, row: &VirtualServer, delete_user: bool) -> Vec<String> {
+    let mut failures: Vec<String> = Vec::new();
+    log_line(
+        log,
+        &format!(
+            "[cleanup] Membersihkan sisa virtual server {} yang gagal dibuat…",
+            row.domain
+        ),
+    )
+    .await;
+    let ok = remove_web(row).await;
+    log_result(
+        log,
+        ok,
+        "Konfigurasi web server dihapus.",
+        "cleanup konfigurasi web server gagal",
+        "",
+    )
+    .await;
+    if !ok {
+        failures.push("hapus konfigurasi web server".to_string());
+    }
     if has_feature(row, "dns") {
-        let _ = vs_run(&["remove-zone", &row.domain], None).await;
+        let (ok, out) = vs_run(&["remove-zone", &row.domain], None).await;
+        log_result(
+            log,
+            ok,
+            &format!("Zone BIND {} dihapus.", row.domain),
+            "cleanup zone BIND gagal",
+            &out,
+        )
+        .await;
+        if !ok {
+            failures.push("hapus zone BIND".to_string());
+        }
     }
     if has_feature(row, "web") {
-        let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+        let (ok, out) = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+        log_result(
+            log,
+            ok,
+            &format!("Pool PHP-FPM {} dihapus.", row.pool_id),
+            "cleanup pool PHP-FPM gagal",
+            &out,
+        )
+        .await;
+        if !ok {
+            failures.push("hapus pool PHP-FPM".to_string());
+        }
     }
-    let _ = row.clone().delete().await;
+    let deleted = row.clone().delete().await;
+    let ok = deleted.is_ok();
+    log_result(
+        log,
+        ok,
+        "Record database virtual_servers dihapus.",
+        "cleanup record database gagal",
+        "",
+    )
+    .await;
+    if !ok {
+        failures.push("hapus record database".to_string());
+    }
     if delete_user {
-        let _ = accounts::delete_user(&row.username, true).await;
+        let ok = accounts::delete_user(&row.username, true).await;
+        log_result(
+            log,
+            ok,
+            &format!("User sistem {} dihapus beserta home-nya.", row.username),
+            "cleanup user sistem gagal",
+            "",
+        )
+        .await;
+        if !ok {
+            failures.push("hapus user sistem".to_string());
+        }
     }
+    failures
 }
 
 pub fn create_top(
@@ -514,26 +763,52 @@ pub fn create_top(
             log_line(&mut log, &format!("[setup] Web server {webserver}…")).await;
         }
 
+        log_line(
+            &mut log,
+            &format!(
+                "[setup] Fitur: {} | IP: {}",
+                if features.is_empty() {
+                    "(tidak ada)".to_string()
+                } else {
+                    features.join(", ")
+                },
+                if ip.is_empty() {
+                    "shared".to_string()
+                } else {
+                    ip.clone()
+                }
+            ),
+        )
+        .await;
+        log_line(&mut log, &format!("[setup] Memeriksa domain {domain}…")).await;
         if find_row(&domain).await.is_some() {
-            log_line(&mut log, "[setup] Domain sudah ada di RustMin. Dibatalkan.").await;
+            log_line(&mut log, "[setup] GAGAL: Domain sudah ada di RustMin. Dibatalkan.").await;
             finish_op(log).await;
             return;
         }
 
+        log_line(&mut log, &format!("[OK] Domain {domain} belum terdaftar.")).await;
+
         let home = format!("/home/{user}");
         let html_dir = format!("{home}/public_html");
 
+        log_line(&mut log, &format!("[setup] Memeriksa user sistem {user}…")).await;
         if accounts::find_user(&user).is_some() {
             log_line(&mut log, "[setup] User sistem sudah ada. Dibatalkan.").await;
             finish_op(log).await;
             return;
         }
+        log_line(
+            &mut log,
+            &format!("[user] Membuat user sistem {user} (home {home}, shell /usr/sbin/nologin)…"),
+        )
+        .await;
         if !accounts::create_user(&user, &domain, "/usr/sbin/nologin", true, Some(&password)).await {
             log_line(&mut log, "[setup] GAGAL: pembuatan user sistem gagal.").await;
             finish_op(log).await;
             return;
         }
-        log_line(&mut log, "[setup] User sistem dibuat.").await;
+        log_line(&mut log, &format!("[OK] User sistem {user} dibuat.")).await;
 
         let dirs = [
             html_dir.clone(),
@@ -543,8 +818,13 @@ pub fn create_top(
         ];
         let mut dir_args: Vec<&str> = vec!["mkdirs", &user];
         dir_args.extend(dirs.iter().map(|d| d.as_str()));
+        log_line(&mut log, &format!("[setup] Membuat direktori: {}…", dirs.join(", "))).await;
         if !vs_run(&dir_args, None).await.0 {
-            log_line(&mut log, "[setup] GAGAL: pembuatan direktori gagal.").await;
+            log_line(
+                &mut log,
+                "[setup] GAGAL: pembuatan direktori gagal. Membersihkan user yang baru dibuat…",
+            )
+            .await;
             let _ = accounts::delete_user(&user, true).await;
             finish_op(log).await;
             return;
@@ -576,25 +856,48 @@ pub fn create_top(
         {
             Ok(row) => row,
             Err(e) => {
-                log_line(&mut log, &format!("[setup] GAGAL: simpan database gagal: {e}")).await;
+                log_line(
+                    &mut log,
+                    &format!("[setup] GAGAL: simpan database gagal: {e}. Membersihkan user yang baru dibuat…"),
+                )
+                .await;
                 let _ = accounts::delete_user(&user, true).await;
                 finish_op(log).await;
                 return;
             }
         };
 
-        if !write_all_files(&row).await {
+        log_line(
+            &mut log,
+            &format!("[OK] Record virtual server disimpan (ID {}).", row.id),
+        )
+        .await;
+
+        if !write_all_files(&mut log, &row).await {
             log_line(
                 &mut log,
                 "[setup] GAGAL: penulisan konfigurasi (pool/zone/web server) gagal. Membersihkan…",
             )
             .await;
-            cleanup_partial(&row, true).await;
+            cleanup_partial(&mut log, &row, true).await;
             finish_op(log).await;
             return;
         }
 
         maybe_create_databases(&mut log, &row, &features, &password).await;
+        log_line(
+            &mut log,
+            &format!(
+                "[setup] BERHASIL: Virtual server {domain} selesai dibuat (user {user}, web server {}, fitur {}).",
+                row.webserver,
+                if features.is_empty() {
+                    "(tidak ada)".to_string()
+                } else {
+                    features.join(", ")
+                }
+            ),
+        )
+        .await;
         log_line(
             &mut log,
             &format!("[setup] Selesai. Website: http://{domain}/ — arahkan DNS domain ke IP server ini."),
@@ -644,8 +947,9 @@ pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String
         if wants_web {
             log_line(&mut log, &format!("[setup] Web server {webserver}…")).await;
         }
+        log_line(&mut log, &format!("[setup] Memeriksa domain {domain}…")).await;
         if find_row(&domain).await.is_some() {
-            log_line(&mut log, "[setup] Domain sudah ada. Dibatalkan.").await;
+            log_line(&mut log, "[setup] GAGAL: Domain sudah ada. Dibatalkan.").await;
             finish_op(log).await;
             return;
         }
@@ -657,11 +961,13 @@ pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String
         let dirs = [html_dir.clone(), format!("{home}/logs"), format!("{home}/cgi-bin")];
         let mut dir_args: Vec<&str> = vec!["mkdirs", &parent.username];
         dir_args.extend(dirs.iter().map(|d| d.as_str()));
+        log_line(&mut log, &format!("[setup] Membuat direktori: {}…", dirs.join(", "))).await;
         if !vs_run(&dir_args, None).await.0 {
             log_line(&mut log, "[setup] GAGAL: pembuatan direktori gagal.").await;
             finish_op(log).await;
             return;
         }
+        log_line(&mut log, "[OK] Direktori dibuat.").await;
 
         let row = match laravel::model::create!(VirtualServer {
             domain: domain.clone(),
@@ -695,12 +1001,23 @@ pub fn create_subserver(parent: &VirtualServer, domain: &str, features: &[String
             }
         };
 
-        if !write_all_files(&row).await {
+        log_line(
+            &mut log,
+            &format!("[OK] Record virtual server disimpan (ID {}).", row.id),
+        )
+        .await;
+
+        if !write_all_files(&mut log, &row).await {
             log_line(&mut log, "[setup] GAGAL: penulisan konfigurasi gagal. Membersihkan…").await;
-            cleanup_partial(&row, false).await;
+            cleanup_partial(&mut log, &row, false).await;
             finish_op(log).await;
             return;
         }
+        log_line(
+            &mut log,
+            &format!("[setup] BERHASIL: Virtual server {domain} selesai dibuat."),
+        )
+        .await;
         log_line(&mut log, &format!("[setup] Selesai. Website: http://{domain}/")).await;
         finish_op(log).await;
     });
@@ -742,8 +1059,9 @@ pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String
         if wants_web {
             log_line(&mut log, &format!("[setup] Web server {webserver}…")).await;
         }
+        log_line(&mut log, &format!("[setup] Memeriksa domain {domain}…")).await;
         if find_row(&domain).await.is_some() {
-            log_line(&mut log, "[setup] Domain sudah ada. Dibatalkan.").await;
+            log_line(&mut log, "[setup] GAGAL: Domain sudah ada. Dibatalkan.").await;
             finish_op(log).await;
             return;
         }
@@ -751,12 +1069,14 @@ pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String
         let html_dir = format!("{}/public_html/{}", parent.home, slug);
         let pool_id = format!("{}-{}", parent.pool_id, slug);
 
+        log_line(&mut log, &format!("[setup] Membuat direktori {html_dir}…")).await;
         let dir_args: Vec<&str> = vec!["mkdirs", &parent.username, &html_dir];
         if !vs_run(&dir_args, None).await.0 {
             log_line(&mut log, "[setup] GAGAL: pembuatan direktori gagal.").await;
             finish_op(log).await;
             return;
         }
+        log_line(&mut log, "[OK] Direktori dibuat.").await;
 
         let row = match laravel::model::create!(VirtualServer {
             domain: domain.clone(),
@@ -790,12 +1110,23 @@ pub fn create_subdomain(parent: &VirtualServer, domain: &str, features: &[String
             }
         };
 
-        if !write_all_files(&row).await {
+        log_line(
+            &mut log,
+            &format!("[OK] Record virtual server disimpan (ID {}).", row.id),
+        )
+        .await;
+
+        if !write_all_files(&mut log, &row).await {
             log_line(&mut log, "[setup] GAGAL: penulisan konfigurasi gagal. Membersihkan…").await;
-            cleanup_partial(&row, false).await;
+            cleanup_partial(&mut log, &row, false).await;
             finish_op(log).await;
             return;
         }
+        log_line(
+            &mut log,
+            &format!("[setup] BERHASIL: Virtual server {domain} selesai dibuat."),
+        )
+        .await;
         log_line(&mut log, &format!("[setup] Selesai. Website: http://{domain}/")).await;
         finish_op(log).await;
     });
@@ -956,11 +1287,17 @@ pub fn clone_row(source: &VirtualServer, new_domain: &str, new_user: &str, passw
             password
         };
 
+        log_line(
+            &mut log,
+            &format!("[clone] Membuat user sistem {new_user} (home /home/{new_user})…"),
+        )
+        .await;
         if !accounts::create_user(&new_user, &new_domain, "/usr/sbin/nologin", true, Some(&password)).await {
             log_line(&mut log, "[clone] GAGAL: pembuatan user gagal.").await;
             finish_op(log).await;
             return;
         }
+        log_line(&mut log, &format!("[OK] User sistem {new_user} dibuat.")).await;
 
         let home = format!("/home/{new_user}");
         let html_dir = format!("{home}/public_html");
@@ -972,19 +1309,39 @@ pub fn clone_row(source: &VirtualServer, new_domain: &str, new_user: &str, passw
         ];
         let mut dir_args: Vec<&str> = vec!["mkdirs", &new_user];
         dir_args.extend(dirs.iter().map(|d| d.as_str()));
+        log_line(&mut log, &format!("[clone] Membuat direktori: {}…", dirs.join(", "))).await;
         if !vs_run(&dir_args, None).await.0 {
-            log_line(&mut log, "[clone] GAGAL: pembuatan direktori gagal.").await;
+            log_line(
+                &mut log,
+                "[clone] GAGAL: pembuatan direktori gagal. Membersihkan user yang baru dibuat…",
+            )
+            .await;
             let _ = accounts::delete_user(&new_user, true).await;
             finish_op(log).await;
             return;
         }
+        log_line(&mut log, "[OK] Direktori dibuat.").await;
 
-        if !vs_run(&["copy-home", &source.html_dir, &html_dir], None).await.0 {
-            log_line(&mut log, "[clone] GAGAL: penyalinan isi website gagal.").await;
+        log_line(
+            &mut log,
+            &format!("[clone] Menyalin isi website {} ke {html_dir}…", source.html_dir),
+        )
+        .await;
+        let (copy_ok, copy_out) = vs_run(&["copy-home", &source.html_dir, &html_dir], None).await;
+        if !copy_ok {
+            log_line(
+                &mut log,
+                &format!(
+                    "[clone] GAGAL: penyalinan isi website gagal: {}",
+                    first_detail(&copy_out)
+                ),
+            )
+            .await;
             let _ = accounts::delete_user(&new_user, true).await;
             finish_op(log).await;
             return;
         }
+        log_line(&mut log, "[OK] Isi website berhasil disalin.").await;
         let row = match laravel::model::create!(VirtualServer {
             domain: new_domain.clone(),
             username: new_user.clone(),
@@ -1018,15 +1375,29 @@ pub fn clone_row(source: &VirtualServer, new_domain: &str, new_user: &str, passw
             }
         };
 
-        if !write_all_files(&row).await {
+        log_line(
+            &mut log,
+            &format!("[OK] Record virtual server disimpan (ID {}).", row.id),
+        )
+        .await;
+
+        if !write_all_files(&mut log, &row).await {
             log_line(&mut log, "[clone] GAGAL: penulisan konfigurasi gagal. Membersihkan…").await;
-            cleanup_partial(&row, true).await;
+            cleanup_partial(&mut log, &row, true).await;
             finish_op(log).await;
             return;
         }
         log_line(
             &mut log,
             "[clone] Catatan: database dan sertifikat SSL tidak ikut disalin — buat sesudah ini bila perlu.",
+        )
+        .await;
+        log_line(
+            &mut log,
+            &format!(
+                "[clone] BERHASIL: Virtual server {new_domain} selesai dibuat dari clone {}.",
+                source.domain
+            ),
         )
         .await;
         log_line(&mut log, &format!("[clone] Selesai. Website: http://{new_domain}/")).await;
@@ -1225,51 +1596,225 @@ pub fn delete_row(row: &VirtualServer) -> bool {
         let Some(mut log) = begin_op("delete").await else {
             return;
         };
+        let mut failures: Vec<String> = Vec::new();
         log_line(&mut log, &format!("[delete] Menghapus virtual server {}…", row.domain)).await;
+        log_line(
+            &mut log,
+            &format!(
+                "[delete] Tipe: {} | User: {} | Home: {} | Web server: {} | Fitur: {}",
+                row.server_type,
+                row.username,
+                row.home,
+                webserver_of(&row),
+                if row.features.is_empty() {
+                    "(tidak ada)".to_string()
+                } else {
+                    row.features.clone()
+                }
+            ),
+        )
+        .await;
 
         match row.server_type.as_str() {
             "alias" => {
-                if let Some(target) = &row.target_domain
-                    && let Some(target_row) = find_row(target).await
-                {
-                    let content = managed_content(&target_row).await;
-                    if !content.is_empty() {
-                        let updated = remove_server_name(&content, &row.domain);
-                        let _ = write_web_content(&target_row, &updated).await;
+                if let Some(target) = &row.target_domain {
+                    log_line(
+                        &mut log,
+                        &format!(
+                            "[delete] Mencabut alias {} dari konfigurasi target {target}…",
+                            row.domain
+                        ),
+                    )
+                    .await;
+                    if let Some(target_row) = find_row(target).await {
+                        let content = managed_content(&target_row).await;
+                        if content.is_empty() {
+                            log_line(
+                                &mut log,
+                                &format!(
+                                    "[GAGAL] Konfigurasi target {target} kosong — alias tidak dapat dicabut darinya."
+                                ),
+                            )
+                            .await;
+                            failures.push("cabut alias dari konfigurasi target".to_string());
+                        } else {
+                            let updated = remove_server_name(&content, &row.domain);
+                            let ok = write_web_content(&target_row, &updated).await;
+                            log_result(
+                                &mut log,
+                                ok,
+                                &format!("Alias {} dicabut dari konfigurasi {target}.", row.domain),
+                                "Gagal mencabut alias dari konfigurasi target",
+                                "",
+                            )
+                            .await;
+                            if !ok {
+                                failures.push("cabut alias dari konfigurasi target".to_string());
+                            }
+                        }
+                    } else {
+                        log_line(
+                            &mut log,
+                            &format!("[GAGAL] Server target {target} tidak ditemukan di RustMin — alias tidak dapat dicabut dari konfigurasinya."),
+                        )
+                        .await;
+                        failures.push("cabut alias dari konfigurasi target".to_string());
+                    }
+                } else {
+                    log_line(
+                        &mut log,
+                        "[INFO] Alias tidak memiliki target — melewati pencabutan dari konfigurasi target.",
+                    )
+                    .await;
+                }
+                if has_feature(&row, "dns") {
+                    log_line(&mut log, &format!("[delete] Menghapus zone BIND {}…", row.domain)).await;
+                    let (ok, out) = vs_run(&["remove-zone", &row.domain], None).await;
+                    log_result(
+                        &mut log,
+                        ok,
+                        &format!("Zone BIND {} dihapus.", row.domain),
+                        "Penghapusan zone BIND gagal",
+                        &out,
+                    )
+                    .await;
+                    if !ok {
+                        failures.push("hapus zone BIND".to_string());
+                    }
+                }
+            }
+            "subdomain" | "subserver" => {
+                log_line(
+                    &mut log,
+                    &format!(
+                        "[delete] Menghapus konfigurasi web server {} {}…",
+                        webserver_of(&row),
+                        row.domain
+                    ),
+                )
+                .await;
+                let ok = remove_web(&row).await;
+                log_result(
+                    &mut log,
+                    ok,
+                    "Konfigurasi web server dihapus.",
+                    "Penghapusan konfigurasi web server gagal",
+                    "",
+                )
+                .await;
+                if !ok {
+                    failures.push("hapus konfigurasi web server".to_string());
+                }
+                if has_feature(&row, "web") {
+                    log_line(&mut log, &format!("[delete] Menghapus pool PHP-FPM {}…", row.pool_id)).await;
+                    let (ok, out) = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+                    log_result(
+                        &mut log,
+                        ok,
+                        &format!("Pool PHP-FPM {} dihapus.", row.pool_id),
+                        "Penghapusan pool PHP-FPM gagal",
+                        &out,
+                    )
+                    .await;
+                    if !ok {
+                        failures.push("hapus pool PHP-FPM".to_string());
                     }
                 }
                 if has_feature(&row, "dns") {
-                    let _ = vs_run(&["remove-zone", &row.domain], None).await;
+                    log_line(&mut log, &format!("[delete] Menghapus zone BIND {}…", row.domain)).await;
+                    let (ok, out) = vs_run(&["remove-zone", &row.domain], None).await;
+                    log_result(
+                        &mut log,
+                        ok,
+                        &format!("Zone BIND {} dihapus.", row.domain),
+                        "Penghapusan zone BIND gagal",
+                        &out,
+                    )
+                    .await;
+                    if !ok {
+                        failures.push("hapus zone BIND".to_string());
+                    }
                 }
-            }
-            "subdomain" => {
-                let _ = remove_web(&row).await;
-                if has_feature(&row, "web") {
-                    let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
+                let path = if row.server_type == "subdomain" {
+                    &row.html_dir
+                } else {
+                    &row.home
+                };
+                log_line(&mut log, &format!("[delete] Menghapus direktori {path}…")).await;
+                let (ok, out) = vs_run(&["remove-path", path], None).await;
+                log_result(
+                    &mut log,
+                    ok,
+                    &format!("Direktori {path} dihapus."),
+                    "Penghapusan direktori gagal",
+                    &out,
+                )
+                .await;
+                if !ok {
+                    failures.push("hapus direktori".to_string());
                 }
-                if has_feature(&row, "dns") {
-                    let _ = vs_run(&["remove-zone", &row.domain], None).await;
-                }
-                let _ = vs_run(&["remove-path", &row.html_dir], None).await;
-            }
-            "subserver" => {
-                let _ = remove_web(&row).await;
-                if has_feature(&row, "web") {
-                    let _ = vs_run(&["remove-pool", &row.pool_id, &row.php_version], None).await;
-                }
-                if has_feature(&row, "dns") {
-                    let _ = vs_run(&["remove-zone", &row.domain], None).await;
-                }
-                let _ = vs_run(&["remove-path", &row.home], None).await;
             }
             _ => {
-                cleanup_partial(&row, true).await;
+                failures.extend(cleanup_partial(&mut log, &row, true).await);
             }
         }
 
-        let _ = vs_run(&["ssl-remove", &row.domain], None).await;
-        let _ = row.delete().await;
-        log_line(&mut log, "[delete] Selesai.").await;
+        log_line(
+            &mut log,
+            &format!("[delete] Menghapus sertifikat SSL /etc/ssl/rustmin/{}…", row.domain),
+        )
+        .await;
+        let (ok, out) = vs_run(&["ssl-remove", &row.domain], None).await;
+        log_result(
+            &mut log,
+            ok,
+            "Sertifikat SSL dihapus.",
+            "Penghapusan sertifikat SSL gagal",
+            &out,
+        )
+        .await;
+        if !ok {
+            failures.push("hapus sertifikat SSL".to_string());
+        }
+
+        if row.server_type == "top" {
+            log_line(
+                &mut log,
+                "[delete] Record database sudah dihapus pada tahap cleanup di atas.",
+            )
+            .await;
+        } else {
+            let deleted = row.clone().delete().await;
+            let ok = deleted.is_ok();
+            log_result(
+                &mut log,
+                ok,
+                "Record database virtual_servers dihapus.",
+                "Penghapusan record database gagal",
+                "",
+            )
+            .await;
+            if !ok {
+                failures.push("hapus record database".to_string());
+            }
+        }
+
+        if failures.is_empty() {
+            log_line(
+                &mut log,
+                &format!("[delete] BERHASIL: Virtual server {} telah dihapus.", row.domain),
+            )
+            .await;
+        } else {
+            log_line(
+                &mut log,
+                &format!(
+                    "[delete] SELESAI DENGAN PERINGATAN: tahap yang gagal: {} — periksa rincian di atas.",
+                    failures.join(", ")
+                ),
+            )
+            .await;
+        }
         finish_op(log).await;
     });
     true

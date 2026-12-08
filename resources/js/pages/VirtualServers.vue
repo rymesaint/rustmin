@@ -166,6 +166,56 @@ const domainOptions = computed(() => props.domains.map((domain) => ({ value: dom
 const showLog = ref(false);
 const logTitle = ref('');
 const logLines = ref<string[]>([]);
+const logFinished = ref(false);
+
+const logOutcome = computed<'running' | 'success' | 'warning' | 'failure' | 'done'>(() => {
+    if (!logFinished.value) {
+        return 'running';
+    }
+    for (let i = logLines.value.length - 1; i >= 0; i--) {
+        const line = logLines.value[i];
+        if (line.includes('SELESAI DENGAN PERINGATAN')) {
+            return 'warning';
+        }
+        if (line.includes('BERHASIL')) {
+            return 'success';
+        }
+        if (line.includes('[GAGAL]') || line.includes(' GAGAL:')) {
+            return 'failure';
+        }
+    }
+    return 'done';
+});
+
+const logOutcomeLabel = computed(() => {
+    switch (logOutcome.value) {
+        case 'success':
+            return 'BERHASIL';
+        case 'warning':
+            return 'SELESAI DENGAN PERINGATAN';
+        case 'failure':
+            return 'GAGAL — periksa log';
+        case 'done':
+            return 'Selesai — periksa log';
+        default:
+            return 'Berjalan…';
+    }
+});
+
+const logOutcomeClass = computed(() => {
+    switch (logOutcome.value) {
+        case 'success':
+            return 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300';
+        case 'failure':
+            return 'border-rose-400/25 bg-rose-400/10 text-rose-300';
+        case 'warning':
+            return 'border-amber-400/25 bg-amber-400/10 text-amber-300';
+        case 'done':
+            return 'border-white/15 bg-white/5 text-white/60';
+        default:
+            return 'border-amber-400/25 bg-amber-400/10 text-amber-300';
+    }
+});
 const logPre = ref<HTMLPreElement | null>(null);
 let logSource: EventSource | null = null;
 
@@ -179,14 +229,19 @@ function closeLogSource() {
 function connectLog(op: string, title: string) {
     closeLogSource();
     logLines.value = [];
+    logFinished.value = false;
     logTitle.value = title;
     showLog.value = true;
+    nextTick(() => {
+        document.getElementById('vs-live-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     logSource = new EventSource(`/virtualservers/op-log?op=${encodeURIComponent(op)}`);
     logSource.addEventListener('update', (event) => {
         const data = (event as MessageEvent).data as string;
         if (data === '</stream>') {
+            logFinished.value = true;
             closeLogSource();
-            setTimeout(() => router.reload(), 800);
+            setTimeout(() => router.reload(), 1500);
             return;
         }
         logLines.value.push(data);
@@ -197,6 +252,12 @@ function connectLog(op: string, title: string) {
             if (logPre.value) logPre.value.scrollTop = logPre.value.scrollHeight;
         });
     });
+    logSource.onerror = () => {
+        if (!logFinished.value) {
+            logFinished.value = true;
+            logLines.value.push('[panel] Koneksi log terputus — periksa kembali halaman ini beberapa saat lagi.');
+        }
+    };
 }
 
 function closeLog() {
@@ -2622,8 +2683,14 @@ const LOG_KINDS = [
             </GlassCard>
         </template>
 
-        <GlassCard v-if="showLog" :title="`Log: ${logTitle}`">
+        <GlassCard v-if="showLog" id="vs-live-log" :title="`Log: ${logTitle}`">
             <template #actions>
+                <span
+                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold"
+                    :class="logOutcomeClass"
+                >
+                    {{ logOutcomeLabel }}
+                </span>
                 <button type="button" class="text-xs text-white/40 transition hover:text-white" @click="closeLog">
                     Tutup
                 </button>
