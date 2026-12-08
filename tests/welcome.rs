@@ -676,6 +676,43 @@ async fn the_virtual_servers_page_renders_for_a_signed_in_user(app: Application)
 }
 
 #[laravel::test]
+async fn the_first_selected_virtualserver_matches_its_details(app: Application) {
+    laravel::model::create!(app::models::VirtualServer {
+        domain: "uji-native.example.com",
+        username: "ujiuser",
+        server_type: "top",
+        parent_domain: None::<String>,
+        target_domain: None::<String>,
+        pool_id: "ujiuser",
+        home: "/home/ujiuser",
+        html_dir: "/home/ujiuser/public_html",
+        ip_address: "",
+        features: "web",
+        webserver: "nginx",
+        description: "",
+        php_version: "8.4",
+        php_mode: "fpm",
+        fpm_mode: "dynamic",
+        php_ini: "",
+        php_log_enabled: false,
+        ssl_enabled: false,
+        ssl_expiry: None::<String>,
+        disabled: false,
+    })
+    .await
+    .expect("native virtual server created");
+
+    let response = app
+        .get("/virtualservers")
+        .with_session(json!({ "panel_username": "root" }))
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("\"selected\":\"uji-native.example.com\"");
+    response.assert_see("\"username\":\"ujiuser\"");
+}
+
+#[laravel::test]
 async fn guests_are_redirected_from_the_ssl_endpoints(app: Application) {
     app.post("/virtualservers/cert-paths")
         .form([("domain", "example.com")])

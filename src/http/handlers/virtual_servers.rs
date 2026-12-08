@@ -21,77 +21,8 @@ pub struct VsFilters {
 pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
     let requested = filters.domain.clone().filter(|domain| vs::valid_domain(domain));
 
-    // Semua panggilan CLI Virtualmin di bawah berjalan paralel; yang paling
-    // lambat (info) menentukan waktu muat. Domain list/info/assorted system
-    // data di-cache di service layer.
-    let (
-        domains,
-        info,
-        ssl_info,
-        dns_records,
-        redirects,
-        proxies,
-        scripts,
-        php_ini,
-        features,
-        available_scripts,
-        php_versions,
-    ) = match &requested {
-        Some(domain) => {
-            let (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions) = tokio::join!(
-                virtualmin::domains(),
-                vs::info(domain),
-                vs::ssl_info(domain),
-                vs::dns_records(domain),
-                vs::redirects(domain),
-                vs::proxies(domain),
-                vs::installed_scripts(domain),
-                vs::php_ini_values(domain),
-                vs::features(),
-                vs::available_scripts(),
-                vs::php_versions(domain),
-            );
-            (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions)
-        }
-        None => {
-            let domains = virtualmin::domains().await;
-            let selected = domains.names.first().cloned().unwrap_or_default();
-            if selected.is_empty() {
-                let (feats, avail, versions) =
-                    tokio::join!(vs::features(), vs::available_scripts(), vs::php_versions(""),);
-                (
-                    domains,
-                    None,
-                    None,
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    feats,
-                    avail,
-                    versions,
-                )
-            } else {
-                let selected_for_info = selected.clone();
-                let (info, ssl, dns, redirs, prox, scr, php, feats, avail, versions) = tokio::join!(
-                    vs::info(&selected_for_info),
-                    vs::ssl_info(&selected),
-                    vs::dns_records(&selected),
-                    vs::redirects(&selected),
-                    vs::proxies(&selected),
-                    vs::installed_scripts(&selected),
-                    vs::php_ini_values(&selected),
-                    vs::features(),
-                    vs::available_scripts(),
-                    vs::php_versions(&selected),
-                );
-                (domains, info, ssl, dns, redirs, prox, scr, php, feats, avail, versions)
-            }
-        }
-    };
+    let (domains, native_names) = tokio::join!(virtualmin::domains(), vs::native_domains());
 
-    let native_names = vs::native_domains().await;
     let mut all_domains = native_names.clone();
     for name in &domains.names {
         if !all_domains.contains(name) {
@@ -102,6 +33,40 @@ pub async fn show(session: Session, Query(filters): Query<VsFilters>) -> Page {
         Some(domain) if all_domains.contains(domain) => domain.clone(),
         _ => all_domains.first().cloned().unwrap_or_default(),
     };
+
+    // Semua detail diambil untuk domain yang benar-benar terpilih di
+    // dropdown, bukan untuk domain pertama dari salah satu daftar sumber.
+    // Panggilan CLI Virtualmin di bawah berjalan paralel; yang paling
+    // lambat (info) menentukan waktu muat. Hasilnya di-cache di service layer.
+    let (info, ssl_info, dns_records, redirects, proxies, scripts, php_ini, features, available_scripts, php_versions) =
+        if selected.is_empty() {
+            let (feats, avail, versions) = tokio::join!(vs::features(), vs::available_scripts(), vs::php_versions(""));
+            (
+                None,
+                None,
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                feats,
+                avail,
+                versions,
+            )
+        } else {
+            tokio::join!(
+                vs::info(&selected),
+                vs::ssl_info(&selected),
+                vs::dns_records(&selected),
+                vs::redirects(&selected),
+                vs::proxies(&selected),
+                vs::installed_scripts(&selected),
+                vs::php_ini_values(&selected),
+                vs::features(),
+                vs::available_scripts(),
+                vs::php_versions(&selected),
+            )
+        };
 
     let disk_usage = match &info {
         Some(info) if info.domain == selected => vs::disk_cached(&info.username).await,
