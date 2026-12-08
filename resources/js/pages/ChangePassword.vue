@@ -44,7 +44,8 @@ function submit() {
                 <h2 class="mt-2 text-xl font-semibold">Ubah password</h2>
                 <p class="mt-2 text-sm leading-relaxed text-white/50">
                     Masukkan password saat ini, lalu password baru. Setelah berhasil, gunakan password baru saat login
-                    berikutnya.
+                    panel berikutnya. Ini hanya mengubah password panel — password sistem/SSH akun Linux Anda tidak ikut
+                    berubah.
                 </p>
 
                 <form class="mt-6 space-y-5" @submit.prevent="submit">

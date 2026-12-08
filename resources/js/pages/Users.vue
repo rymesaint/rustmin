@@ -487,7 +487,8 @@ function submitCreateGroup() {
             <section class="glass-card w-full max-w-md p-6">
                 <h2 class="text-lg font-semibold">Ganti password</h2>
                 <p class="mt-1 text-sm text-white/50">
-                    untuk <span class="font-mono text-white/80">{{ passwordTarget.username }}</span>
+                    untuk <span class="font-mono text-white/80">{{ passwordTarget.username }}</span> — ini password
+                    sistem user (SSH/FTP), bukan password login panel.
                 </p>
                 <form class="mt-5 space-y-4" @submit.prevent="submitPassword">
                     <div>

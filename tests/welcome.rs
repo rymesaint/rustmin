@@ -722,6 +722,50 @@ async fn a_user_can_login_with_a_local_password(app: Application) {
 }
 
 #[laravel::test]
+async fn changing_own_password_only_changes_the_panel_password(app: Application) {
+    let root_shadow = |name: &str| {
+        std::fs::read_to_string("/etc/shadow").ok().and_then(|text| {
+            text.lines()
+                .find(|line| line.starts_with(&format!("{name}:")))
+                .map(str::to_string)
+        })
+    };
+    let shadow_before = root_shadow("root");
+
+    laravel::model::create!(app::models::PanelUser {
+        username: "root",
+        name: "root",
+        role: "admin",
+        password_hash: "sup3r-secret",
+        totp_secret: None::<String>,
+        totp_enabled: false,
+        totp_recovery_hashes: None::<String>,
+        last_login_at: None,
+    })
+    .await
+    .expect("panel user created");
+
+    app.post("/account/password")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("current_password", "sup3r-secret"),
+            ("password", "password-baru-123"),
+            ("password_confirmation", "password-baru-123"),
+        ])
+        .await
+        .assert_redirect();
+
+    app.post("/login")
+        .form([("username", "root"), ("password", "password-baru-123")])
+        .await
+        .assert_redirect_to("/");
+
+    if let Some(before) = shadow_before {
+        assert_eq!(root_shadow("root").as_deref(), Some(before.as_str()));
+    }
+}
+
+#[laravel::test]
 async fn a_wrong_local_password_is_rejected(app: Application) {
     laravel::model::create!(app::models::PanelUser {
         username: "admin",

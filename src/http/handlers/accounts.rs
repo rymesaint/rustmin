@@ -280,24 +280,23 @@ pub async fn change_own_password(session: Session, Valid(form): Valid<ChangeOwnP
         }
     }
 
-    // Password akun panel (hash lokal) selalu diperbarui; password user
-    // sistem ikut diubah bila username-nya memang akun sistem.
-    let mut ok = true;
-    if accounts::find_user(&username).is_some() {
-        ok = accounts::change_password(&username, &form.password).await;
-    }
-    if ok && let Some(mut user) = panel_user {
-        update!(user {
+    // Terpisah total dari password sistem: yang diubah hanya password
+    // login panel (hash lokal). Password sistem/SSH hanya berubah lewat
+    // halaman Users & Groups.
+    let mut ok = false;
+    if let Some(mut user) = panel_user {
+        ok = update!(user {
             password_hash: form.password.as_str()
         })
-        .await?;
+        .await
+        .is_ok();
     }
     tracing::info!(actor = %username, ok, "own password change");
 
     match ok {
         true => Ok(Redirect::back().with(
             "status",
-            "Password berhasil diubah. Gunakan password baru saat login berikutnya.",
+            "Password panel berhasil diubah. Gunakan password baru saat login berikutnya. Password sistem/SSH tidak ikut berubah.",
         )),
         false => invalid!(password => "Perubahan password gagal."),
     }
