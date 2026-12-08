@@ -1,103 +1,157 @@
-# Deployment: panel.example.com
+# Deployment
 
-Panel berjalan di `panel.example.com`, **tanpa mengubah** Webmin/Virtualmin yang sudah ada di port 8443 lewat Cloudflare.
+Operational guide for running RustMin in production. For the initial install, follow
+[Installation](INSTALLATION.md) first; this document covers topology, the reverse proxy, updates,
+troubleshooting, and rollback.
 
-## Topologi
+## Topology
 
 ```
-Cloudflare
- ├─ <hostname webmin> :8443 ──► Webmin/Virtualmin :8443   (tetap, jangan diubah)
- └─ panel.example.com  ──► Cloudflare Tunnel
-                                   └─► 127.0.0.1:8444  Panel (Laravel Rust)
-                                           └─ Virtualmin CLI → 127.0.0.1:8443
+Internet ──► HTTPS reverse proxy (Nginx / Caddy / Cloudflare Tunnel)
+                    │  panel.example.com
+                    ▼
+        RustMin on 127.0.0.1:8444  (loopback only — never exposed directly)
+                    │
+                    └─► sudo helpers ──► OS services & configs
+
+        Webmin :8443 (optional, untouched) ── legacy domains only, via Virtualmin CLI
+        PostgreSQL ── panel metadata/sessions/cache/queues
 ```
 
-- Panel **hanya listen di localhost:8444** (`SERVER_HOST`/`SERVER_PORT`).
-- Cloudflare Tunnel menghubungkan `panel.example.com` ke `http://127.0.0.1:8444`, jadi tidak ada port baru yang terbuka ke internet.
-- Webmin/Virtualmin tetap di 8443 dengan hostname-nya sendiri. Jangan rebind, jangan matikan.
+- The panel binds **loopback only** (`SERVER_HOST=127.0.0.1`, `SERVER_PORT=8444` by default).
+- TLS is terminated by your reverse proxy (or a tunnel). Do not open the panel port to the internet.
+- Webmin/Virtualmin, if present, keeps its own port and is only consulted for legacy domains (see
+  [Legacy Virtualmin coexistence](LEGACY-VIRTUALMIN.md)).
 
-## 1. Build
+## Reverse proxy
 
-Butuh Rust 1.99+ dan Node.js 22+.
+### Nginx (reference setup)
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name panel.example.com;
+
+    ssl_certificate     /etc/ssl/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/ssl/panel.example.com/privkey.pem;
+
+    # File uploads through the panel (max upload size is enforced by the app too)
+    client_max_body_size 100m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8444;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Live-progress endpoints are Server-Sent Events: never buffer them.
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+    }
+}
+```
+
+Notes:
+
+- The panel's own **panel port** and **max upload size** settings (Settings page) rewrite the local vhost
+  this example mirrors — helpers derive the vhost filename from `APP_URL` in the env file, so keep the
+  vhost's `server_name` in sync with `APP_URL`.
+- `proxy_buffering off` is required for the SSE live logs (package upgrades, virtual-server
+  create/delete/migrate) to stream instead of arriving in one late flush.
+
+### Caddy
+
+```caddy
+panel.example.com {
+    reverse_proxy 127.0.0.1:8444
+    request_body {
+        max_size 100MB
+    }
+}
+```
+
+Caddy streams SSE by default. If Caddy is also your managed web server for hosted sites, remember only one
+of Nginx/Caddy/Apache can own ports 80/443 at a time — the panel's Services page refuses to start a second
+one while another is active.
+
+### Cloudflare Tunnel (optional)
+
+If you prefer no open HTTPS port, run `cloudflared` with an ingress rule forwarding
+`panel.example.com` → `http://127.0.0.1:8444` (a template lives in `deploy/cloudflared/config.yml`).
+SSE streaming works through tunnels; keep Cloudflare Access in front of the hostname as an extra gate.
+
+## systemd sandbox
+
+Both units (`deploy/systemd/rustmin.service`, `rustmin-queue.service`) run hardened:
+
+- `ProtectSystem=strict`, `PrivateTmp`, unprivileged user `rustmin`, and an explicit `ReadWritePaths` list.
+- The list deliberately includes **`/usr` and `/var/cache`** (plus `/etc`, `/var/lib/{dpkg,apt,bind,awstats,…}`,
+  `/var/log`, `/home`, `/run`): package upgrades started by the panel run their dpkg hooks (etckeeper,
+  debconf) and unpack into `/usr` from inside this sandbox. Narrowing these paths back breaks
+  `apt` upgrades with `Read-only file system` errors — see Troubleshooting.
+
+## Updating
 
 ```sh
+cd /path/to/checkout
+git pull
+npm ci && npm run build
 cargo build --release
-npm ci
-npm run build
+
+ts=$(date +%Y%m%d%H%M%S)
+cp /opt/rustmin/rustmin /opt/rustmin/rustmin.bak.$ts     # keep a rollback binary
+sudo install -m 0755 target/release/rustmin /opt/rustmin/rustmin.new
+sudo mv /opt/rustmin/rustmin.new /opt/rustmin/rustmin
+sudo cp -r public/build/. /opt/rustmin/public/build/
+sudo chown -R rustmin:rustmin /opt/rustmin/public/build
+
+# If helpers changed:
+sudo cp deploy/helpers/rustmin-* /usr/local/sbin/
+sudo chmod 0755 /usr/local/sbin/rustmin-*
+
+# Migrations (when the release ships new ones), then restart:
+systemd-run --wait --collect \
+  -p User=rustmin -p Group=rustmin \
+  -p EnvironmentFile=/etc/rustmin/rustmin.env \
+  -p WorkingDirectory=/opt/rustmin \
+  -- /opt/rustmin/rustmin migrate --force
+
+sudo systemctl restart rustmin rustmin-queue
+curl http://127.0.0.1:8444/up
 ```
 
-Hasil: `target/release/server-panel`, `public/build/`, dan `resources/views/`.
+## Logs and state to know
 
-## 2. Siapkan user dan direktori
+| What | Where |
+|---|---|
+| Panel service log | `journalctl -u rustmin rustmin-queue` |
+| Live operation logs (create/clone/delete/migrate/script/letsencrypt/disk) | `/opt/rustmin/vservers/<op>.log` |
+| Package upgrade log | `/opt/rustmin/apt/upgrade.log` |
+| AWStats reports + generation logs | `/opt/rustmin/awstats/` |
+| Config-edit backups | `/opt/rustmin/backups/` (`config-<ts>-…`, `*.bak.panel-<ts>`, env/vhost backups from Settings) |
+| Per-domain logs (legacy convention, kept by native templates) | `/var/log/virtualmin/<domain>_access_log` / `_error_log` |
 
-```sh
-sudo useradd --system --home /opt/rustmin --shell /usr/sbin/nologin server-panel
-sudo mkdir -p /opt/rustmin /etc/server-panel
-sudo chown -R server-panel:server-panel /opt/rustmin
+## Troubleshooting
 
-# Salin binary + aset
-sudo install -m 755 target/release/server-panel /opt/rustmin/server-panel
-sudo cp -r public resources storage /opt/rustmin/
-sudo chown -R server-panel:server-panel /opt/rustmin
-```
-
-## 3. Database
-
-Gunakan PostgreSQL yang sudah ada di server Virtualmin (jangan pasang instance baru):
-
-```sh
-sudo -u postgres createuser server_panel --pwprompt
-sudo -u postgres createdb server_panel --owner server_panel
-```
-
-## 4. Environment
-
-```sh
-sudo cp deploy/env/server-panel.env.example /etc/rustmin/rustmin.env
-sudo chmod 600 /etc/rustmin/rustmin.env
-sudo -u server-panel /opt/rustmin/server-panel key:generate --show
-# isi APP_KEY dan DATABASE_URL di /etc/rustmin/rustmin.env
-```
-
-## 5. Migrasi
-
-```sh
-cd /opt/rustmin
-sudo -u server-panel env $(cat /etc/rustmin/rustmin.env | xargs) ./server-panel migrate --force
-```
-
-## 6. systemd
-
-```sh
-sudo cp deploy/systemd/server-panel.service deploy/systemd/server-panel-queue.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now server-panel server-panel-queue
-```
-
-Health check: `curl http://127.0.0.1:8444/up`.
-
-## 7. Cloudflare Tunnel
-
-```sh
-cloudflared tunnel create rustmin-panel
-cloudflared tunnel route dns rustmin-panel panel.example.com
-sudo mkdir -p /etc/cloudflared
-sudo cp deploy/cloudflared/config.yml /etc/cloudflared/config.yml
-# isi <TUNNEL-UUID>
-sudo cloudflared service install
-```
-
-DNS `panel.example.com` akan berupa CNAME ke `<TUNNEL-UUID>.cfargotunnel.com` (dibuat otomatis oleh perintah di atas).
-
-## 8. Keamanan
-
-- Pasang **Cloudflare Access** untuk `panel.example.com` (dan untuk hostname Webmin), jangan hanya mengandalkan Cloudflare proxy.
-- Aktifkan 2FA untuk akun panel.
-- Jangan buka port 8444 ke internet.
-- Webmin 8443 tetap di belakang Cloudflare seperti sekarang.
+| Symptom | Likely cause & fix |
+|---|---|
+| Package upgrade fails with `…Read-only file system` (etckeeper/debconf hooks, or dpkg cannot create `*.dpkg-new` under `/usr`) | The service sandbox is missing writable paths. Ensure `ReadWritePaths` includes `/usr` and `/var/cache`, then `systemctl daemon-reload && systemctl restart rustmin`. Verify inside the service namespace: `nsenter -t $(systemctl show -p MainPID --value rustmin) -m touch /usr/lib/cgi-bin/.wtest` should succeed as root. |
+| Package upgrade stalls on a conffile prompt (`Y/I/N/O/D/Z`) and then fails with EOF | The apt helper already passes `--force-confold` (keep local version). If you customized the helper locally, re-apply that flag. |
+| `dpkg --audit` shows a half-configured package after a failed run | Retry the upgrade from Packages; dpkg will unpack/configure over the partial state. For a manual repair: `dpkg --force-confold --configure <package>`. |
+| A second web server refuses to start (“still running and using port 80/443”) | By design: only one of Nginx/Apache/Caddy may own 80/443. Stop the active one first (Services page), then start the other. |
+| AWStats report generation fails immediately | The helper needs `/usr/lib/cgi-bin/awstats.pl` (Debian layout) and fills empty `SiteDomain` values itself via a temporary config. Check the live log in the AWStats page modal for the exact AWStats error. |
+| Live progress modal shows old lines only / stream hangs | The operation log file was created by a root-run tool (e.g. a manual test) and could not be truncated by the panel user. `chown rustmin:rustmin /opt/rustmin/vservers/<op>.log` — the panel also recovers automatically by unlinking and recreating the file. |
+| Panel returns 400 on direct loopback requests | The panel expects proxy headers (`Host` matching `APP_URL`, `X-Forwarded-Proto`). Always go through your reverse proxy; for loopback health checks use `curl http://127.0.0.1:8444/up`. |
+| Virtual Servers page is slow right after a restart | Cold caches: the domain list (~1.4 s CLI call) and per-domain details are cached for 300 s and warmed in the background after first load. Subsequent opens are cache hits; switching domains only pays for that domain's info on first visit. |
 
 ## Rollback
 
-1. Matikan service panel: `sudo systemctl disable --now server-panel server-panel-queue`.
-2. Hapus route DNS/tunnel untuk `panel.example.com` jika perlu.
-3. Webmin/Virtualmin tidak pernah disentuh, jadi selalu bisa dipakai sebagai jalan kembali.
+1. Stop the panel: `systemctl disable --now rustmin rustmin-queue`.
+2. Restore the previous binary: `install -m 0755 rustmin.bak.<ts> /opt/rustmin/rustmin` (and previous
+   `public/build` assets if the release changed them), then start the services again.
+3. Database migrations are forward-only; if a release's migration is incompatible with the old binary,
+   restore the database from your backup taken before updating. Always back up PostgreSQL before upgrades.
+4. Webmin/Virtualmin (if present) is never modified by a RustMin update and remains available throughout.

@@ -188,16 +188,16 @@ mod tests {
     #[test]
     fn system_password_targets_include_root_but_not_other_system_accounts() {
         assert!(system_password_target_allowed("root", 0));
-        assert!(system_password_target_allowed("rumod", 1000));
+        assert!(system_password_target_allowed("adminuser", 1000));
         assert!(!system_password_target_allowed("daemon", 1));
         assert!(!system_password_target_allowed("nobody", 65534));
     }
 
     #[test]
     fn root_and_self_system_password_changes_are_sensitive() {
-        assert!(system_password_is_sensitive("root", "rumod"));
+        assert!(system_password_is_sensitive("root", "adminuser"));
         assert!(system_password_is_sensitive("root", "root"));
-        assert!(system_password_is_sensitive("rumod", "rumod"));
-        assert!(!system_password_is_sensitive("rumod", "admin"));
+        assert!(system_password_is_sensitive("adminuser", "adminuser"));
+        assert!(!system_password_is_sensitive("adminuser", "admin"));
     }
 }

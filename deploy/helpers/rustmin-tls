@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+[ "$#" -ge 1 ] || exit 1
+
+joined=""
+for proto in "$@"; do
+  case "$proto" in
+    TLSv1.2|TLSv1.3) ;;
+    *) exit 1 ;;
+  esac
+  case " $joined " in
+    *" $proto "*) ;;
+    *) joined="${joined:+$joined }$proto" ;;
+  esac
+done
+[ -n "$joined" ] || exit 1
+
+env_file=/etc/rustmin/rustmin.env
+host=$(grep '^APP_URL=' "$env_file" | cut -d= -f2- | sed -E 's|^https?://||; s|/.*$||; s|:[0-9]+$||')
+vhost="/etc/nginx/sites-available/${host}.conf"
+backup_dir=/opt/rustmin/backups
+mkdir -p "$backup_dir"
+ts=$(date +%s)
+cp "$vhost" "$backup_dir/vhost-backup-$ts.conf"
+
+sed -i "s|ssl_protocols .*;|ssl_protocols ${joined};|" "$vhost"
+
+if ! nginx -t 2>/dev/null; then
+  cp "$backup_dir/vhost-backup-$ts.conf" "$vhost"
+  exit 1
+fi
+
+systemctl reload nginx

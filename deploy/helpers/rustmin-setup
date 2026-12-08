@@ -1,0 +1,112 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+do_ntp() {
+  echo "[ntp] Mengaktifkan sinkronisasi waktu (systemd-timesyncd)…"
+  timedatectl set-ntp true 2>/dev/null || true
+  systemctl enable --now systemd-timesyncd 2>/dev/null || true
+  echo "[ntp] Selesai."
+}
+
+do_fail2ban() {
+  if ! command -v fail2ban-client >/dev/null 2>&1; then
+    echo "[fail2ban] Dilewati: fail2ban tidak terpasang."
+    return 0
+  fi
+  echo "[fail2ban] Mengaktifkan layanan fail2ban…"
+  systemctl enable --now fail2ban 2>/dev/null || true
+  echo "[fail2ban] Selesai."
+}
+
+do_firewalld() {
+  if ! command -v firewall-cmd >/dev/null 2>&1; then
+    echo "[firewalld] Dilewati: firewalld tidak terpasang."
+    return 0
+  fi
+  echo "[firewalld] Mengaktifkan layanan firewalld…"
+  systemctl enable --now firewalld 2>/dev/null || true
+  echo "[firewalld] Selesai. Pastikan port yang dibutuhkan (SSH/HTTPS) terbuka di zona default."
+}
+
+do_unattended() {
+  if ! dpkg -s unattended-upgrades >/dev/null 2>&1; then
+    echo "[unattended] Dilewati: unattended-upgrades tidak terpasang."
+    return 0
+  fi
+  echo "[unattended] Mengaktifkan pembaruan keamanan otomatis…"
+  {
+    echo 'Unattended-Upgrade::Allowed-Origins {'
+    echo '  "${distro_id}:${distro_codename}-security";'
+    echo '};'
+    echo 'Unattended-Upgrade::Automatic-Reboot "false";'
+  } > /etc/apt/apt.conf.d/20auto-upgrades || return 1
+  systemctl enable --now unattended-upgrades 2>/dev/null || true
+  echo "[unattended] Selesai."
+}
+
+do_swap() {
+  if swapon --show 2>/dev/null | grep -q '/swapfile'; then
+    echo "[swap] Dilewati: /swapfile sudah aktif."
+    return 0
+  fi
+  if [ -f /swapfile ]; then
+    echo "[swap] Dilewati: /swapfile sudah ada."
+    return 0
+  fi
+  echo "[swap] Membuat swapfile 2G…"
+  fallocate -l 2G /swapfile || return 1
+  chmod 600 /swapfile || return 1
+  mkswap /swapfile >/dev/null || return 1
+  swapon /swapfile || return 1
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo "[swap] Selesai."
+}
+
+do_ssh_password() {
+  echo "[ssh-password] Menonaktifkan autentikasi password SSH…"
+  file=/etc/ssh/sshd_config
+  [ -f "$file" ] || { echo "[ssh-password] Dilewati: sshd_config tidak ditemukan."; return 0; }
+  backup="$file.bak.panel-$(date +%s)"
+  cp -a -- "$file" "$backup" || return 1
+  if grep -q '^[[:space:]]*#\?[[:space:]]*PasswordAuthentication' "$file"; then
+    sed -i 's/^[[:space:]]*#\?[[:space:]]*PasswordAuthentication.*/PasswordAuthentication no/' "$file"
+  else
+    echo 'PasswordAuthentication no' >> "$file"
+  fi
+  if ! sshd -t 2>/dev/null; then
+    cat "$backup" > "$file"
+    echo "[ssh-password] GAGAL: konfigurasi tidak valid, dikembalikan."
+    return 1
+  fi
+  systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+  echo "[ssh-password] Selesai. Pastikan kamu punya jalur login SSH lain (kunci) sebelum sesi ini berakhir."
+}
+
+run_item() {
+  case "$1" in
+    ntp) do_ntp ;;
+    fail2ban) do_fail2ban ;;
+    firewalld) do_firewalld ;;
+    unattended) do_unattended ;;
+    swap) do_swap ;;
+    ssh-password) do_ssh_password ;;
+    *) echo "[setup] Item tidak dikenal: $1" ;;
+  esac
+}
+
+case "$cmd" in
+  run-all)
+    while IFS= read -r item; do
+      item="$(printf '%s' "$item" | tr -d '\r' | xargs)"
+      [ -n "$item" ] || continue
+      run_item "$item" || echo "[setup] Item $item gagal, melanjutkan…"
+    done
+    echo "[setup] Checklist selesai."
+    ;;
+  *)
+    run_item "$cmd"
+    ;;
+esac

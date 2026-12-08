@@ -1256,7 +1256,7 @@ mod tests {
         assert!(out.contains("root * /var/www/two"), "{out}");
     }
 
-    const NGINX_CORS_SAMPLE: &str = "server {\n listen 80;\n server_name example.com;\n root /var/www/example;\n add_header X-Frame-Options 'DENY' always;\n if ($request_method = 'OPTIONS') {\n add_header 'Access-Control-Allow-Origin' 'https://rumahmode.co.id' always;\n add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, OPTIONS' always;\n add_header 'Access-Control-Allow-Headers' 'DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization' always;\n add_header 'Access-Control-Max-Age' 1728000;\n add_header 'Content-Type' 'text/plain; charset=utf-8';\n add_header 'Content-Length' 0;\n return 204;\n }\n location / { try_files $uri $uri/ =404; }\n}\n";
+    const NGINX_CORS_SAMPLE: &str = "server {\n listen 80;\n server_name example.com;\n root /var/www/example;\n add_header X-Frame-Options 'DENY' always;\n if ($request_method = 'OPTIONS') {\n add_header 'Access-Control-Allow-Origin' 'https://example.com' always;\n add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, OPTIONS' always;\n add_header 'Access-Control-Allow-Headers' 'DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization' always;\n add_header 'Access-Control-Max-Age' 1728000;\n add_header 'Content-Type' 'text/plain; charset=utf-8';\n add_header 'Content-Length' 0;\n return 204;\n }\n location / { try_files $uri $uri/ =404; }\n}\n";
 
     #[test]
     fn nginx_cors_preflight_to_caddy_and_apache() {
@@ -1264,7 +1264,7 @@ mod tests {
         assert!(caddy.contains("@options"), "{caddy}");
         assert!(caddy.contains("method OPTIONS"), "{caddy}");
         assert!(
-            caddy.contains("header Access-Control-Allow-Origin https://rumahmode.co.id"),
+            caddy.contains("header Access-Control-Allow-Origin https://example.com"),
             "{caddy}"
         );
         assert!(
@@ -1277,7 +1277,7 @@ mod tests {
         let apache = convert("nginx", "apache", NGINX_CORS_SAMPLE).expect("converts");
         assert!(apache.contains("<If \"%{REQUEST_METHOD} == 'OPTIONS'\">"), "{apache}");
         assert!(
-            apache.contains("Header always set Access-Control-Allow-Origin \"https://rumahmode.co.id\""),
+            apache.contains("Header always set Access-Control-Allow-Origin \"https://example.com\""),
             "{apache}"
         );
         assert!(
@@ -1293,11 +1293,11 @@ mod tests {
 
     #[test]
     fn caddy_and_apache_cors_preflight_to_nginx() {
-        let caddy_sample = "example.com {\n root * /var/www/example\n header X-Frame-Options DENY\n @options {\n method OPTIONS\n }\n handle @options {\n header Access-Control-Allow-Origin https://rumahmode.co.id\n header Access-Control-Allow-Methods \"GET, POST, OPTIONS\"\n respond \"\" 204\n }\n file_server\n}\n";
+        let caddy_sample = "example.com {\n root * /var/www/example\n header X-Frame-Options DENY\n @options {\n method OPTIONS\n }\n handle @options {\n header Access-Control-Allow-Origin https://example.com\n header Access-Control-Allow-Methods \"GET, POST, OPTIONS\"\n respond \"\" 204\n }\n file_server\n}\n";
         let nginx = convert("caddy", "nginx", caddy_sample).expect("converts");
         assert!(nginx.contains("if ($request_method = 'OPTIONS')"), "{nginx}");
         assert!(
-            nginx.contains("add_header Access-Control-Allow-Origin 'https://rumahmode.co.id';"),
+            nginx.contains("add_header Access-Control-Allow-Origin 'https://example.com';"),
             "{nginx}"
         );
         assert!(
@@ -1307,11 +1307,11 @@ mod tests {
         assert!(nginx.contains("add_header X-Frame-Options 'DENY';"), "{nginx}");
         assert!(nginx.contains("return 204;"), "{nginx}");
 
-        let apache_sample = "<VirtualHost *:80>\n ServerName example.com\n DocumentRoot /var/www/example\n <If \"%{REQUEST_METHOD} == 'OPTIONS'\">\n Header always set Access-Control-Allow-Origin \"https://rumahmode.co.id\"\n Header set Access-Control-Max-Age \"1728000\"\n </If>\n</VirtualHost>\n";
+        let apache_sample = "<VirtualHost *:80>\n ServerName example.com\n DocumentRoot /var/www/example\n <If \"%{REQUEST_METHOD} == 'OPTIONS'\">\n Header always set Access-Control-Allow-Origin \"https://example.com\"\n Header set Access-Control-Max-Age \"1728000\"\n </If>\n</VirtualHost>\n";
         let nginx = convert("apache", "nginx", apache_sample).expect("converts");
         assert!(nginx.contains("if ($request_method = 'OPTIONS')"), "{nginx}");
         assert!(
-            nginx.contains("add_header Access-Control-Allow-Origin 'https://rumahmode.co.id' always;"),
+            nginx.contains("add_header Access-Control-Allow-Origin 'https://example.com' always;"),
             "{nginx}"
         );
         assert!(

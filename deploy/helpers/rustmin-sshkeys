@@ -1,0 +1,121 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_user() {
+  [[ "${1:-}" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent passwd "$1" >/dev/null
+}
+
+user_home() {
+  getent passwd "$1" | cut -d: -f6
+}
+
+user_group() {
+  getent passwd "$1" | cut -d: -f4
+}
+
+case "$cmd" in
+  effective)
+    sshd -T 2>/dev/null
+    ;;
+  list)
+    user="${1:-}"; valid_user "$user" || exit 1
+    home=$(user_home "$user")
+    file="$home/.ssh/authorized_keys"
+    [ -f "$file" ] || exit 0
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    n=0
+    while IFS= read -r line; do
+      n=$((n + 1))
+      [ -n "$line" ] || continue
+      printf '%s' "$line" > "$tmp"
+      out=$(ssh-keygen -lf "$tmp" 2>/dev/null)
+      fp=$(printf '%s' "$out" | awk '{print $2}')
+      typ=$(printf '%s' "$out" | awk '{print $4}')
+      comment=$(printf '%s' "$out" | awk '{print $3}')
+      printf '%s\t%s\t%s\t%s\n' "$n" "$fp" "$typ" "$comment"
+    done < "$file"
+    ;;
+  add)
+    user="${1:-}"; valid_user "$user" || exit 1
+    IFS= read -r line || exit 1
+    [[ "$line" =~ ^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp[0-9]+|sk-[^[:space:]]+)[[:space:]][A-Za-z0-9+/]+={0,2}([[:space:]].*)?$ ]] || exit 1
+    home=$(user_home "$user"); grp=$(user_group "$user")
+    install -d -o "$user" -g "$grp" -m 0700 "$home/.ssh"
+    touch "$home/.ssh/authorized_keys"
+    printf '%s\n' "$line" >> "$home/.ssh/authorized_keys"
+    chown "$user:$grp" "$home/.ssh/authorized_keys"
+    chmod 0600 "$home/.ssh/authorized_keys"
+    ;;
+  delete)
+    user="${1:-}"; lineno="${2:-}"
+    valid_user "$user" || exit 1
+    [[ "$lineno" =~ ^[0-9]+$ ]] || exit 1
+    home=$(user_home "$user"); grp=$(user_group "$user")
+    file="$home/.ssh/authorized_keys"
+    [ -f "$file" ] || exit 0
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    awk -v n="$lineno" 'NR!=n' "$file" > "$tmp"
+    install -m 0600 -o "$user" -g "$grp" "$tmp" "$file"
+    ;;
+  generate)
+    user="${1:-}"; valid_user "$user" || exit 1
+    home=$(user_home "$user"); grp=$(user_group "$user")
+    install -d -o "$user" -g "$grp" -m 0700 "$home/.ssh"
+    priv="$home/.ssh/id_ed25519"
+    [ -e "$priv" ] && exit 1
+    ssh-keygen -t ed25519 -N '' -C "$user@$(hostname)" -f "$priv" >/dev/null 2>&1 || exit 1
+    chown "$user:$grp" "$priv" "$priv.pub"
+    chmod 0600 "$priv"; chmod 0644 "$priv.pub"
+    echo "---PRIVATE---"
+    cat "$priv"
+    echo "---PUBLIC---"
+    cat "$priv.pub"
+    ;;
+  host-list)
+    for pub in /etc/ssh/ssh_host_*_key.pub; do
+      [ -e "$pub" ] || continue
+      out=$(ssh-keygen -lf "$pub" 2>/dev/null)
+      bits=$(printf '%s' "$out" | awk '{print $1}')
+      fp=$(printf '%s' "$out" | awk '{print $2}')
+      typ=$(printf '%s' "$out" | awk '{print $4}')
+      printf '%s\t%s\t%s\t%s\n' "$(basename "$pub" .pub)" "$bits" "$fp" "$typ"
+    done
+    ;;
+  host-generate)
+    kind="${1:-}"
+    case "$kind" in rsa|ecdsa|ed25519|dsa) ;; *) exit 1 ;; esac
+    priv="/etc/ssh/ssh_host_${kind}_key"
+    [ -e "$priv" ] && exit 1
+    ssh-keygen -t "$kind" -f "$priv" -N '' >/dev/null 2>&1 || exit 1
+    ;;
+  host-delete)
+    name="${1:-}"
+    [[ "$name" =~ ^ssh_host_[A-Za-z0-9]+_key$ ]] || exit 1
+    count=$(ls /etc/ssh/ssh_host_*_key 2>/dev/null | wc -l)
+    [ "$count" -gt 1 ] || exit 1
+    rm -f -- "/etc/ssh/$name" "/etc/ssh/$name.pub"
+    ;;
+  host-rotate)
+    name="${1:-}"
+    [[ "$name" =~ ^ssh_host_([A-Za-z0-9]+)_key$ ]] || exit 1
+    kind="${BASH_REMATCH[1]}"
+    priv="/etc/ssh/$name"
+    [ -f "$priv" ] || exit 1
+    ts=$(date +%s)
+    mv "$priv" "$priv.old-$ts"
+    [ -f "$priv.pub" ] && mv "$priv.pub" "$priv.pub.old-$ts"
+    if ! ssh-keygen -t "$kind" -f "$priv" -N '' >/dev/null 2>&1; then
+      mv "$priv.old-$ts" "$priv"
+      [ -f "$priv.pub.old-$ts" ] && mv "$priv.pub.old-$ts" "$priv.pub"
+      exit 1
+    fi
+    ;;
+  *)
+    exit 1
+    ;;
+esac

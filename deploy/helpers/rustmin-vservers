@@ -1,0 +1,136 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_domain() {
+  [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$ ]] && [ "${#1}" -le 253 ]
+}
+
+case "$cmd" in
+  install-cert-file)
+    domain="${1:-}"
+    valid_domain "$domain" || exit 1
+    stamp="$$"
+    cert_file="/tmp/vs-panel-cert-$stamp.pem"
+    key_file="/tmp/vs-panel-key-$stamp.pem"
+    chain_file="/tmp/vs-panel-chain-$stamp.pem"
+    trap 'rm -f "$cert_file" "$key_file" "$chain_file"' EXIT
+    : > "$cert_file"; : > "$key_file"; : > "$chain_file"
+    section="cert"
+    while IFS= read -r line; do
+      case "$line" in
+        "===KEY===") section="key" ;;
+        "===CHAIN===") section="chain" ;;
+        *)
+          case "$section" in
+            cert) printf '%s\n' "$line" >> "$cert_file" ;;
+            key) printf '%s\n' "$line" >> "$key_file" ;;
+            chain) printf '%s\n' "$line" >> "$chain_file" ;;
+          esac
+          ;;
+      esac
+    done
+    grep -q "BEGIN CERTIFICATE" "$cert_file" || exit 1
+    grep -q "PRIVATE KEY" "$key_file" || exit 1
+    args=(install-cert --domain "$domain" --cert "$cert_file" --key "$key_file")
+    if [ -s "$chain_file" ]; then
+      args+=(--chain "$chain_file")
+    fi
+    exec virtualmin "${args[@]}"
+    ;;
+esac
+
+valid_server_path() {
+  [[ "${1:-}" == /* ]] && [[ "${1:-}" != *".."* ]] && [ -f "$1" ]
+}
+
+case "$cmd" in
+  remove-cert)
+    domain="${1:-}"
+    valid_domain "$domain" || exit 1
+    exec virtualmin install-cert --domain "$domain" --remove-cert
+    ;;
+  install-cert-newkey)
+    domain="${1:-}"
+    valid_domain "$domain" || exit 1
+    tmp="/tmp/vs-panel-cert-newkey-$$.pem"
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    grep -q "BEGIN CERTIFICATE" "$tmp" || exit 1
+    exec virtualmin install-cert --domain "$domain" --cert "$tmp" --use-newkey
+    ;;
+  install-cert-path-newkey)
+    domain="${1:-}"; cert_path="${2:-}"
+    valid_domain "$domain" || exit 1
+    valid_server_path "$cert_path" || exit 1
+    grep -q "BEGIN CERTIFICATE" "$cert_path" || exit 1
+    exec virtualmin install-cert --domain "$domain" --cert "$cert_path" --use-newkey
+    ;;
+  install-cert-paths)
+    domain="${1:-}"; cert_path="${2:-}"; key_path="${3:-}"; chain_path="${4:-}"
+    valid_domain "$domain" || exit 1
+    valid_server_path "$cert_path" || exit 1
+    valid_server_path "$key_path" || exit 1
+    grep -q "BEGIN CERTIFICATE" "$cert_path" || exit 1
+    grep -q "PRIVATE KEY" "$key_path" || exit 1
+    args=(install-cert --domain "$domain" --cert "$cert_path" --key "$key_path")
+    if [ -n "$chain_path" ]; then
+      valid_server_path "$chain_path" || exit 1
+      args+=(--chain "$chain_path")
+    fi
+    exec virtualmin "${args[@]}"
+    ;;
+esac
+
+# Perintah virtualmin yang diizinkan
+case "$cmd" in
+  create-domain|clone-domain|rename-domain|modify-domain|delete-domain|enable-domain|disable-domain|install-cert|generate-cert|generate-letsencrypt-cert|get-dns|modify-dns|modify-web|modify-php-ini|list-php-ini|list-php-versions|create-redirect|delete-redirect|list-redirects|create-proxy|delete-proxy|list-proxies|install-script|list-scripts|list-available-scripts|list-features|list-domains|get-logs|get-ssl)
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+
+# Kata sandi dibaca dari baris pertama stdin (hanya dipakai create/clone).
+pass=""
+IFS= read -r pass || pass=""
+
+validate_arg() {
+  local arg="$1"
+  [ "${#arg}" -le 2048 ] || return 1
+  case "$arg" in
+    *$'\n'*|*$'\r'*|*';'*|'|'*|'&'*|'$'*|'`'*|'"'*|"'"*|'<'*|'>'*|'\'*) return 1 ;;
+  esac
+  if [[ "$arg" == --* ]]; then
+    [[ "$arg" =~ ^--[a-z0-9][a-z0-9-]*$ ]] || return 1
+    case "$arg" in
+      --skip-warnings|--force|--only|--preserve-remote|--remove-cert) return 1 ;;
+    esac
+    return 0
+  fi
+  # Nilai tidak boleh menyamar sebagai flag (kecuali negatif numerik yang memang tak dipakai).
+  [[ "$arg" == -* ]] && return 1
+  local value_re='^[A-Za-z0-9_./:@%+=, -]+$'
+  [[ "$arg" =~ $value_re ]]
+}
+
+domain_seen=0
+for arg in "$@"; do
+  validate_arg "$arg" || exit 1
+  if [[ "$arg" == "--domain" ]]; then
+    domain_seen=1
+  fi
+done
+
+args=("$cmd")
+if [[ "$cmd" == "create-domain" && -n "$pass" ]]; then
+  args+=(--pass "$pass")
+fi
+if [[ "$cmd" == "clone-domain" && -n "$pass" ]]; then
+  args+=(--newpass "$pass")
+fi
+args+=("$@")
+
+exec virtualmin "${args[@]}"

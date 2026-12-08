@@ -1,0 +1,82 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_name() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9+_.-]+$ ]] && [[ "${1:-}" != .* ]] && [[ "${1:-}" != -* ]]
+}
+
+valid_device() {
+  [[ "${1:-}" =~ ^/dev/[A-Za-z0-9_.-]+$ ]] && [ -b "$1" ]
+}
+
+has_fs_signature() {
+  local typ
+  typ=$(blkid -p -o value -s TYPE -- "$1" 2>/dev/null || true)
+  [ -n "$typ" ] && [ "$typ" != LVM2_member ]
+}
+
+case "$cmd" in
+  pvs)
+    pvs --reportformat json 2>/dev/null
+    ;;
+  vgs)
+    vgs --reportformat json 2>/dev/null
+    ;;
+  lvs)
+    lvs --reportformat json 2>/dev/null
+    ;;
+  pvcreate)
+    for dev in "$@"; do
+      valid_device "$dev" || exit 1
+      has_fs_signature "$dev" && exit 1
+    done
+    [ "$#" -ge 1 ] || exit 1
+    pvcreate "$@" 2>/dev/null
+    ;;
+  vgcreate)
+    vg="${1:-}"; shift || true
+    valid_name "$vg" || exit 1
+    [ "$#" -ge 1 ] || exit 1
+    for dev in "$@"; do
+      valid_device "$dev" || exit 1
+    done
+    vgcreate "$vg" "$@" 2>/dev/null
+    ;;
+  lvcreate-size)
+    vg="${1:-}"; name="${2:-}"; size_mb="${3:-}"
+    valid_name "$vg" || exit 1
+    valid_name "$name" || exit 1
+    [[ "$size_mb" =~ ^[0-9]+$ ]] && [ "$size_mb" -ge 1 ] || exit 1
+    lvcreate -n "$name" -L "${size_mb}M" "$vg" 2>/dev/null
+    ;;
+  lvcreate-percent)
+    vg="${1:-}"; name="${2:-}"; percent="${3:-}"
+    valid_name "$vg" || exit 1
+    valid_name "$name" || exit 1
+    [[ "$percent" =~ ^[0-9]+$ ]] && [ "$percent" -ge 1 ] && [ "$percent" -le 100 ] || exit 1
+    lvcreate -n "$name" -l "${percent}%FREE" "$vg" 2>/dev/null
+    ;;
+  lvremove)
+    vg="${1:-}"; name="${2:-}"
+    valid_name "$vg" || exit 1
+    valid_name "$name" || exit 1
+    lvremove -f "/dev/$vg/$name" 2>/dev/null
+    ;;
+  vgremove)
+    vg="${1:-}"; valid_name "$vg" || exit 1
+    vgremove -f "$vg" 2>/dev/null
+    ;;
+  lvextend)
+    vg="${1:-}"; name="${2:-}"; size_mb="${3:-}"
+    valid_name "$vg" || exit 1
+    valid_name "$name" || exit 1
+    [[ "$size_mb" =~ ^[0-9]+$ ]] && [ "$size_mb" -ge 1 ] || exit 1
+    lvextend -L "+${size_mb}M" "/dev/$vg/$name" 2>/dev/null
+    ;;
+  *)
+    exit 1
+    ;;
+esac

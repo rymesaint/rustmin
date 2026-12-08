@@ -1,0 +1,235 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_ident() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_$]+$ ]]
+}
+
+valid_user() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_.$-]+$ ]]
+}
+
+valid_host() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9._%:,-]+$ ]]
+}
+
+valid_privs() {
+  local IFS='|'
+  local allowed="SELECT INSERT UPDATE DELETE CREATE DROP INDEX ALTER REFERENCES CREATE VIEW SHOW VIEW TRIGGER EVENT EXECUTE ALL PRIVILEGES"
+  local p
+  for p in ${1//,/ }; do
+    case " $allowed " in
+      *" $p "*) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
+esc_sql_string() {
+  local s="$1"
+  s=${s//\\/\\\\}
+  s=${s//\'/\\\'}
+  printf '%s' "$s"
+}
+
+run_sql() {
+  mysql -uroot -N -B -e "$1"
+}
+
+case "$cmd" in
+  ping)
+    mysqladmin -uroot ping 2>&1
+    ;;
+  dbs)
+    run_sql "SELECT s.SCHEMA_NAME, COALESCE(tc.cnt,0), COALESCE(vc.cnt,0), COALESCE(ic.cnt,0), COALESCE(sz.sz,0) FROM information_schema.SCHEMATA s LEFT JOIN (SELECT TABLE_SCHEMA, COUNT(*) cnt FROM information_schema.TABLES WHERE TABLE_TYPE='BASE TABLE' GROUP BY TABLE_SCHEMA) tc ON tc.TABLE_SCHEMA=s.SCHEMA_NAME LEFT JOIN (SELECT TABLE_SCHEMA, COUNT(*) cnt FROM information_schema.VIEWS GROUP BY TABLE_SCHEMA) vc ON vc.TABLE_SCHEMA=s.SCHEMA_NAME LEFT JOIN (SELECT TABLE_SCHEMA, COUNT(DISTINCT CONCAT(TABLE_NAME,'/',INDEX_NAME)) cnt FROM information_schema.STATISTICS GROUP BY TABLE_SCHEMA) ic ON ic.TABLE_SCHEMA=s.SCHEMA_NAME LEFT JOIN (SELECT TABLE_SCHEMA, ROUND(SUM(DATA_LENGTH+INDEX_LENGTH)/1024/1024,2) sz FROM information_schema.TABLES GROUP BY TABLE_SCHEMA) sz ON sz.TABLE_SCHEMA=s.SCHEMA_NAME ORDER BY s.SCHEMA_NAME;"
+    ;;
+  tables)
+    db="${1:-}"; valid_ident "$db" || exit 1
+    run_sql "SELECT t.TABLE_NAME, t.TABLE_TYPE, IFNULL(t.ENGINE,''), ROUND((IFNULL(t.DATA_LENGTH,0)+IFNULL(t.INDEX_LENGTH,0))/1024/1024,2), IFNULL(t.TABLE_ROWS,0), IFNULL(t.TABLE_COLLATION,''), COALESCE(ic.cnt,0) FROM information_schema.TABLES t LEFT JOIN (SELECT TABLE_NAME, COUNT(DISTINCT INDEX_NAME) cnt FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='$db' GROUP BY TABLE_NAME) ic ON ic.TABLE_NAME=t.TABLE_NAME WHERE t.TABLE_SCHEMA='$db' ORDER BY t.TABLE_NAME;"
+    ;;
+  columns)
+    db="${1:-}"; table="${2:-}"
+    valid_ident "$db" || exit 1; valid_ident "$table" || exit 1
+    run_sql "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, IFNULL(COLUMN_DEFAULT,''), EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$db' AND TABLE_NAME='$table' ORDER BY ORDINAL_POSITION;"
+    ;;
+  pk)
+    db="${1:-}"; table="${2:-}"
+    valid_ident "$db" || exit 1; valid_ident "$table" || exit 1
+    run_sql "SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='$db' AND TABLE_NAME='$table' AND INDEX_NAME='PRIMARY' ORDER BY SEQ_IN_INDEX;"
+    ;;
+  rows)
+    db="${1:-}"; table="${2:-}"; limit="${3:-100}"; offset="${4:-0}"
+    valid_ident "$db" || exit 1; valid_ident "$table" || exit 1
+    [[ "$limit" =~ ^[0-9]+$ ]] || exit 1
+    [[ "$offset" =~ ^[0-9]+$ ]] || exit 1
+    [ "$limit" -ge 1 ] && [ "$limit" -le 500 ] || exit 1
+    cols=$(mysql -uroot -N -B -e "SET group_concat_max_len=1000000; SELECT GROUP_CONCAT(CONCAT('IFNULL(CONCAT(''H:'',HEX(CAST(\`', COLUMN_NAME, '\` AS CHAR))),''NULL'')') SEPARATOR ',') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$db' AND TABLE_NAME='$table' ORDER BY ORDINAL_POSITION;")
+    [ -n "$cols" ] || exit 1
+    run_sql "SELECT $cols FROM \`$db\`.\`$table\` LIMIT $limit OFFSET $offset;"
+    ;;
+  update-cell)
+    db="${1:-}"; table="${2:-}"; column="${3:-}"; pkcol="${4:-}"; pkhex="${5:-}"; valhex="${6:-}"
+    valid_ident "$db" || exit 1; valid_ident "$table" || exit 1
+    valid_ident "$column" || exit 1; valid_ident "$pkcol" || exit 1
+    [[ "$pkhex" =~ ^[0-9a-fA-F]*$ ]] || exit 1
+    [[ "$valhex" =~ ^[0-9a-fA-F]*$ ]] || exit 1
+    run_sql "UPDATE \`$db\`.\`$table\` SET \`$column\`=CONVERT(X'$valhex' USING utf8mb4) WHERE \`$pkcol\`=CONVERT(X'$pkhex' USING utf8mb4) LIMIT 1;"
+    ;;
+  delete-row)
+    db="${1:-}"; table="${2:-}"; pkcol="${3:-}"; pkhex="${4:-}"
+    valid_ident "$db" || exit 1; valid_ident "$table" || exit 1; valid_ident "$pkcol" || exit 1
+    [[ "$pkhex" =~ ^[0-9a-fA-F]*$ ]] || exit 1
+    run_sql "DELETE FROM \`$db\`.\`$table\` WHERE \`$pkcol\`=CONVERT(X'$pkhex' USING utf8mb4) LIMIT 1;"
+    ;;
+  create-db)
+    name="${1:-}"; charset="${2:-}"; collation="${3:-}"
+    valid_ident "$name" || exit 1
+    case "$charset" in utf8mb4|utf8|latin1|ascii|binary) ;; *) exit 1 ;; esac
+    [[ "$collation" =~ ^[A-Za-z0-9_]+$ ]] || exit 1
+    run_sql "CREATE DATABASE \`$name\` CHARACTER SET $charset COLLATE $collation;"
+    ;;
+  alter-db)
+    name="${1:-}"; charset="${2:-}"; collation="${3:-}"
+    valid_ident "$name" || exit 1
+    case "$charset" in utf8mb4|utf8|latin1|ascii|binary) ;; *) exit 1 ;; esac
+    [[ "$collation" =~ ^[A-Za-z0-9_]+$ ]] || exit 1
+    run_sql "ALTER DATABASE \`$name\` CHARACTER SET $charset COLLATE $collation;"
+    ;;
+  drop-db)
+    name="${1:-}"; valid_ident "$name" || exit 1
+    case "$name" in mysql|sys|information_schema|performance_schema) exit 1 ;; esac
+    run_sql "DROP DATABASE \`$name\`;"
+    ;;
+  users)
+    run_sql "SELECT User, Host, plugin FROM mysql.user ORDER BY User, Host;"
+    ;;
+  grants)
+    user="${1:-}"; host="${2:-}"
+    valid_user "$user" || exit 1; valid_host "$host" || exit 1
+    u=$(esc_sql_string "$user"); h=$(esc_sql_string "$host")
+    run_sql "SHOW GRANTS FOR '$u'@'$h';"
+    ;;
+  create-user)
+    user="${1:-}"; host="${2:-}"; privs="${3:-}"
+    valid_user "$user" || exit 1; valid_host "$host" || exit 1
+    [ -n "$privs" ] && valid_privs "$privs" || exit 1
+    IFS= read -r pass || pass=""
+    u=$(esc_sql_string "$user"); h=$(esc_sql_string "$host"); p=$(esc_sql_string "$pass")
+    if [ -n "$pass" ]; then
+      run_sql "CREATE USER '$u'@'$h' IDENTIFIED BY '$p';" || exit 1
+    else
+      run_sql "CREATE USER '$u'@'$h';" || exit 1
+    fi
+    if [ -n "$privs" ]; then
+      priv_list=$(printf '%s' "$privs" | tr ',' ' ')
+      run_sql "GRANT $priv_list ON *.* TO '$u'@'$h';" || exit 1
+    fi
+    run_sql "FLUSH PRIVILEGES;"
+    ;;
+  drop-user)
+    user="${1:-}"; host="${2:-}"
+    valid_user "$user" || exit 1; valid_host "$host" || exit 1
+    if [ "$user" = "root" ] && [ "$host" = "localhost" ]; then exit 1; fi
+    if [ "$user" = "debian-sys-maint" ]; then exit 1; fi
+    u=$(esc_sql_string "$user"); h=$(esc_sql_string "$host")
+    run_sql "DROP USER '$u'@'$h';"
+    ;;
+  grant)
+    user="${1:-}"; host="${2:-}"; scope="${3:-}"; db="${4:-}"; table="${5:-}"; columns="${6:-}"; privs="${7:-}"; gopt="${8:-0}"
+    valid_user "$user" || exit 1; valid_host "$host" || exit 1
+    valid_privs "$privs" || exit 1
+    [ -n "$privs" ] || exit 1
+    priv_list=$(printf '%s' "$privs" | sed 's/,/ /g')
+    # Normalize ALL to ALL PRIVILEGES for GRANT syntax.
+    priv_list=$(printf '%s' "$priv_list" | sed 's/\bALL\b/ALL PRIVILEGES/g')
+    case "$scope" in
+      global) on="*.*" ;;
+      database) valid_ident "$db" || exit 1; on="\`$db\`.*" ;;
+      table) valid_ident "$db" || exit 1; valid_ident "$table" || exit 1; on="\`$db\`.\`$table\`" ;;
+      field)
+        valid_ident "$db" || exit 1; valid_ident "$table" || exit 1
+        col_list=""
+        IFS=',' read -ra carr <<< "$columns"
+        for c in "${carr[@]}"; do
+          c=$(printf '%s' "$c" | tr -d '[:space:]')
+          valid_ident "$c" || exit 1
+          col_list="${col_list:+$col_list,}\`$c\`"
+        done
+        [ -n "$col_list" ] || exit 1
+        on="\`$db\`.\`$table\` ($col_list)"
+        ;;
+      *) exit 1 ;;
+    esac
+    u=$(esc_sql_string "$user"); h=$(esc_sql_string "$host")
+    suffix=""
+    [ "$gopt" = "1" ] && suffix=" WITH GRANT OPTION"
+    run_sql "GRANT $priv_list ON $on TO '$u'@'$h'$suffix;"
+    ;;
+  revoke)
+    user="${1:-}"; host="${2:-}"; scope="${3:-}"; db="${4:-}"; table="${5:-}"; columns="${6:-}"; privs="${7:-}"
+    valid_user "$user" || exit 1; valid_host "$host" || exit 1
+    valid_privs "$privs" || exit 1
+    [ -n "$privs" ] || exit 1
+    priv_list=$(printf '%s' "$privs" | sed 's/,/ /g')
+    priv_list=$(printf '%s' "$priv_list" | sed 's/\bALL\b/ALL PRIVILEGES/g')
+    case "$scope" in
+      global) on="*.*" ;;
+      database) valid_ident "$db" || exit 1; on="\`$db\`.*" ;;
+      table) valid_ident "$db" || exit 1; valid_ident "$table" || exit 1; on="\`$db\`.\`$table\`" ;;
+      field)
+        valid_ident "$db" || exit 1; valid_ident "$table" || exit 1
+        col_list=""
+        IFS=',' read -ra carr <<< "$columns"
+        for c in "${carr[@]}"; do
+          c=$(printf '%s' "$c" | tr -d '[:space:]')
+          valid_ident "$c" || exit 1
+          col_list="${col_list:+$col_list,}\`$c\`"
+        done
+        [ -n "$col_list" ] || exit 1
+        on="\`$db\`.\`$table\` ($col_list)"
+        ;;
+      *) exit 1 ;;
+    esac
+    u=$(esc_sql_string "$user"); h=$(esc_sql_string "$host")
+    run_sql "REVOKE $priv_list ON $on FROM '$u'@'$h';"
+    ;;
+  binlog)
+    run_sql "SHOW VARIABLES WHERE Variable_name IN ('log_bin','binlog_format','expire_logs_days','max_binlog_size','sync_binlog');"
+    echo "--FILES--"
+    run_sql "SHOW BINARY LOGS;" || true
+    ;;
+  connection)
+    run_sql "SELECT @@hostname, @@port, @@socket, @@bind_address, @@version;"
+    run_sql "SHOW STATUS WHERE Variable_name IN ('Threads_connected','Max_used_connections','Uptime','Connections');"
+    echo "--PROCESSLIST--"
+    run_sql "SHOW FULL PROCESSLIST;"
+    ;;
+  ssl)
+    run_sql "SHOW VARIABLES WHERE Variable_name IN ('have_ssl','ssl_ca','ssl_cert','ssl_key','ssl_cipher','tls_version');"
+    ;;
+  admin-password)
+    IFS= read -r pass || exit 1
+    [ -n "$pass" ] || exit 1
+    esc=$(esc_sql_string "$pass")
+    for h in localhost 127.0.0.1 ::1; do
+      exists=$(mysql -uroot -N -B -e "SELECT COUNT(*) FROM mysql.user WHERE User='root' AND Host='$h';")
+      if [ "$exists" = "1" ]; then
+        run_sql "ALTER USER 'root'@'$h' IDENTIFIED BY '$esc';" || exit 1
+      fi
+    done
+    ;;
+  dump)
+    db="${1:-}"; base="${2:-}"
+    valid_ident "$db" || exit 1
+    [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.sql\.gz$ ]] || exit 1
+    mkdir -p /opt/rustmin/db-backups
+    mysqldump -uroot --single-transaction --routines --triggers --events --databases "$db" | gzip -c > "/opt/rustmin/db-backups/$base"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

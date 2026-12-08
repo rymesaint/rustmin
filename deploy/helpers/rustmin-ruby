@@ -1,0 +1,38 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_name() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
+}
+
+valid_version() {
+  [[ "${1:-}" =~ ^[0-9][A-Za-z0-9._-]*$ ]]
+}
+
+case "$cmd" in
+  list)
+    gem list --local 2>/dev/null
+    ;;
+  install)
+    name="${1:-}"; version="${2:-}"
+    valid_name "$name" || exit 1
+    args=(install "$name" --no-document)
+    if [ -n "$version" ]; then
+      valid_version "$version" || exit 1
+      args+=(--version "$version")
+    fi
+    exec gem "${args[@]}"
+    ;;
+  uninstall)
+    name="${1:-}"; version="${2:-}"
+    valid_name "$name" || exit 1
+    valid_version "$version" || exit 1
+    exec gem uninstall "$name" --version "$version" --ignore-dependencies --executables --force
+    ;;
+  *)
+    exit 1
+    ;;
+esac

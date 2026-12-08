@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_user() {
+  [[ "${1:-}" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent passwd "$1" >/dev/null
+}
+
+case "$cmd" in
+  show)
+    user="${1:-}"; valid_user "$user" || exit 1
+    crontab -l -u "$user" 2>/dev/null || true
+    ;;
+  install)
+    user="${1:-}"; valid_user "$user" || exit 1
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp"
+    if [ ! -s "$tmp" ]; then
+      crontab -r -u "$user" 2>/dev/null || true
+    else
+      crontab -u "$user" "$tmp"
+    fi
+    ;;
+  remove)
+    user="${1:-}"; valid_user "$user" || exit 1
+    crontab -r -u "$user" 2>/dev/null || true
+    ;;
+  access-add)
+    kind="${1:-}"; user="${2:-}"
+    valid_user "$user" || exit 1
+    case "$kind" in allow|deny) ;; *) exit 1 ;; esac
+    file="/etc/cron.$kind"
+    touch "$file"
+    grep -qx "$user" "$file" || echo "$user" >> "$file"
+    chmod 0644 "$file"
+    ;;
+  access-remove)
+    kind="${1:-}"; user="${2:-}"
+    valid_user "$user" || exit 1
+    case "$kind" in allow|deny) ;; *) exit 1 ;; esac
+    file="/etc/cron.$kind"
+    [ -f "$file" ] || exit 0
+    sed -i "/^${user}\$/d" "$file"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

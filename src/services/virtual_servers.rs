@@ -1782,7 +1782,7 @@ mod tests {
         assert!(!valid_domain("bad_domain"));
         assert!(!valid_domain("-bad.com"));
         assert!(!valid_domain("example"));
-        assert!(valid_user("rumod"));
+        assert!(valid_user("adminuser"));
         assert!(!valid_user("root;x"));
         assert!(valid_feature("web"));
         assert!(!valid_feature("skip-warnings"));
@@ -1792,8 +1792,8 @@ mod tests {
         assert!(valid_php_directive("memory_limit"));
         assert!(!valid_php_directive("x;rm"));
         assert!(valid_script_type("wordpress"));
-        assert!(valid_cert_path("/home/rumod/ssl/cert.pem"));
-        assert!(!valid_cert_path("/home/rumod/../etc/shadow"));
+        assert!(valid_cert_path("/home/adminuser/ssl/cert.pem"));
+        assert!(!valid_cert_path("/home/adminuser/../etc/shadow"));
         assert!(!valid_cert_path("relative/cert.pem"));
         assert!(valid_pem_pair(
             "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----",

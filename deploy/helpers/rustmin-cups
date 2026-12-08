@@ -1,0 +1,80 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_printer() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] && [[ "${1:-}" != *".."* ]]
+}
+
+valid_uri() {
+  [[ "${1:-}" =~ ^(ipp|ipps|socket|usb|dnssd|https?)://[^[:space:]]+$ ]]
+}
+
+valid_model() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9._+:-]+$ ]]
+}
+
+case "$cmd" in
+  installed)
+    if command -v lpstat >/dev/null 2>&1; then echo yes; else echo no; fi
+    ;;
+  status)
+    lpstat -t 2>/dev/null
+    ;;
+  list)
+    lpstat -p 2>/dev/null
+    ;;
+  uri)
+    printer="${1:-}"; valid_printer "$printer" || exit 1
+    lpstat -v "$printer" 2>/dev/null
+    ;;
+  jobs)
+    printer="${1:-}"; valid_printer "$printer" || exit 1
+    lpq -P "$printer" 2>/dev/null
+    ;;
+  add)
+    name="${1:-}"; uri="${2:-}"; model="${3:-}"
+    valid_printer "$name" || exit 1
+    valid_uri "$uri" || exit 1
+    if [ -n "$model" ]; then
+      valid_model "$model" || exit 1
+      lpadmin -p "$name" -v "$uri" -m "$model" 2>/dev/null
+    else
+      lpadmin -p "$name" -v "$uri" -m everywhere 2>/dev/null
+    fi
+    ;;
+  enable)
+    printer="${1:-}"; valid_printer "$printer" || exit 1
+    { cupsenable "$printer" && cupsaccept "$printer"; } 2>/dev/null
+    ;;
+  disable)
+    printer="${1:-}"; valid_printer "$printer" || exit 1
+    { cupsdisable "$printer" && cupsreject "$printer"; } 2>/dev/null
+    ;;
+  delete)
+    printer="${1:-}"; valid_printer "$printer" || exit 1
+    lpadmin -x "$printer" 2>/dev/null
+    ;;
+  default)
+    printer="${1:-}"; valid_printer "$printer" || exit 1
+    lpoptions -d "$printer" 2>/dev/null
+    ;;
+  cancel)
+    job="${1:-}"
+    [[ "$job" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*-[0-9]+$ ]] || exit 1
+    cancel "$job" 2>/dev/null
+    ;;
+  service)
+    action="${1:-}"
+    case "$action" in start|stop|restart) ;; *) exit 1 ;; esac
+    systemctl "$action" cups 2>/dev/null
+    ;;
+  service-status)
+    systemctl is-active cups 2>/dev/null
+    ;;
+  *)
+    exit 1
+    ;;
+esac

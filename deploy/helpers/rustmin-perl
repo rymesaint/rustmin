@@ -1,0 +1,51 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_module() {
+  [[ "${1:-}" =~ ^[A-Za-z][A-Za-z0-9_]*(::[A-Za-z0-9_]+)*$ ]]
+}
+
+case "$cmd" in
+  list)
+    cpan -l </dev/null 2>/dev/null
+    ;;
+  install)
+    mod="${1:-}"
+    valid_module "$mod" || exit 1
+    export PERL_MM_USE_DEFAULT=1
+    exec cpan -T "$mod" </dev/null
+    ;;
+  uninstall)
+    mod="${1:-}"
+    valid_module "$mod" || exit 1
+    mapfile -t lines < <(perl -MExtUtils::Installed -e '
+      my $i = ExtUtils::Installed->new;
+      my $m = $ARGV[0];
+      for my $f ($i->files($m)) { print "$f\n"; }
+      print "PACKLIST\t" . $i->packlist($m)->packfile . "\n";
+    ' "$mod" 2>/dev/null)
+    [ "${#lines[@]}" -gt 0 ] || exit 1
+    removed=0
+    for line in "${lines[@]}"; do
+      if [[ "$line" == PACKLIST$'\t'* ]]; then
+        target="${line#PACKLIST$'\t'}"
+      else
+        target="$line"
+      fi
+      case "$target" in
+        /usr/local/*) ;;
+        *) continue ;;
+      esac
+      if rm -f -- "$target" 2>/dev/null; then
+        removed=$((removed + 1))
+      fi
+    done
+    [ "$removed" -gt 0 ]
+    ;;
+  *)
+    exit 1
+    ;;
+esac

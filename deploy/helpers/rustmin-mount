@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+in_fstab() {
+  awk -v mp="$1" '$2==mp {found=1} END {exit !found}' /etc/fstab
+}
+
+case "$cmd" in
+  mount)
+    mp="${1:-}"
+    [[ "$mp" =~ ^/[A-Za-z0-9/_.-]+$ ]] || exit 1
+    [ "$mp" != "/" ] || exit 1
+    in_fstab "$mp" || exit 1
+    mount "$mp"
+    ;;
+  unmount)
+    mp="${1:-}"
+    [[ "$mp" =~ ^/[A-Za-z0-9/_.-]+$ ]] || exit 1
+    [ "$mp" != "/" ] || exit 1
+    in_fstab "$mp" || exit 1
+    umount "$mp"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

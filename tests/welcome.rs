@@ -153,16 +153,21 @@ async fn the_server_module_pages_render_for_a_signed_in_user(app: Application) {
 
 #[laravel::test]
 async fn an_awstats_report_file_can_be_served(app: Application) {
-    let path = "/opt/rustmin/awstats/awstats.adm.rumahmode.co.id.html";
-    if !std::path::Path::new(path).exists() {
+    let domain = std::fs::read_dir("/opt/rustmin/awstats").ok().and_then(|entries| {
+        entries.filter_map(Result::ok).find_map(|entry| {
+            let name = entry.file_name().to_string_lossy().to_string();
+            name.strip_prefix("awstats.")?.strip_suffix(".html").map(str::to_string)
+        })
+    });
+    let Some(domain) = domain else {
         return;
-    }
+    };
 
-    app.get("/awstats/report/adm.rumahmode.co.id")
+    app.get(format!("/awstats/report/{domain}"))
         .with_session(json!({ "panel_username": "root" }))
         .await
         .assert_ok()
-        .assert_see("Statistics for adm.rumahmode.co.id");
+        .assert_see(&format!("Statistics for {domain}"));
 }
 
 #[laravel::test]

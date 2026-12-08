@@ -1,0 +1,86 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_disk() {
+  [[ "${1:-}" =~ ^/dev/(sd[a-z]|vd[a-z]|xvd[a-z]|hd[a-z]|nvme[0-9]+n[0-9]+)$ ]]
+}
+
+valid_partition() {
+  [[ "${1:-}" =~ ^/dev/(sd[a-z]|vd[a-z]|xvd[a-z]|hd[a-z]|nvme[0-9]+n[0-9]+)(p[0-9]+|[0-9]+)$ ]]
+}
+
+disk_mounted() {
+  local disk="$1" part
+  while read -ra fields; do :; done < /dev/null
+  lsblk -nr -o MOUNTPOINTS "$disk" 2>/dev/null | grep -qv '^$'
+}
+
+partition_mounted() {
+  local part="$1"
+  [ -n "$(findmnt -rn -S "$part" -o TARGET 2>/dev/null)" ]
+}
+
+mkfs_for() {
+  case "${1:-}" in
+    ext4) printf 'mkfs.ext4 -F' ;;
+    xfs) printf 'mkfs.xfs -f' ;;
+    vfat) printf 'mkfs.vfat -F 32' ;;
+    swap) printf 'mkswap' ;;
+    *) return 1 ;;
+  esac
+}
+
+case "$cmd" in
+  table)
+    disk="${1:-}"; label="${2:-}"
+    valid_disk "$disk" || exit 1
+    [ -b "$disk" ] || exit 1
+    case "$label" in gpt|msdos) ;; *) exit 1 ;; esac
+    disk_mounted "$disk" && exit 1
+    parted -s -- "$disk" mklabel "$label" 2>/dev/null
+    ;;
+  create)
+    disk="${1:-}"; fstype="${2:-}"; start="${3:-}"; end="${4:-}"
+    valid_disk "$disk" || exit 1
+    [ -b "$disk" ] || exit 1
+    case "$fstype" in none|ext4|xfs|vfat|swap) ;; *) exit 1 ;; esac
+    [[ "$start" =~ ^[0-9]+%?$ ]] || exit 1
+    [[ "$end" =~ ^[0-9]+%?$ ]] || exit 1
+    disk_mounted "$disk" && exit 1
+    parted -s -- "$disk" mkpart primary "$start" "$end" 2>/dev/null || exit 1
+    partprobe "$disk" >/dev/null 2>&1 || true
+    sleep 1
+    mapfile -t parts < <(lsblk -nr -o NAME,PATH -- "$disk" 2>/dev/null | tail -n +2 | awk '{print $2}')
+    newpart=""
+    for candidate in "${parts[@]}"; do
+      if ! partition_mounted "$candidate"; then
+        newpart="$candidate"
+      fi
+    done
+    if [[ "$fstype" != none && -n "$newpart" ]]; then
+      read -ra mkcmd <<< "$(mkfs_for "$fstype")"
+      "${mkcmd[@]}" "$newpart" >/dev/null 2>&1 || exit 1
+    fi
+    ;;
+  delete)
+    disk="${1:-}"; num="${2:-}"
+    valid_disk "$disk" || exit 1
+    [[ "$num" =~ ^[0-9]+$ ]] && [ "$num" -ge 1 ] || exit 1
+    disk_mounted "$disk" && exit 1
+    parted -s -- "$disk" rm "$num" 2>/dev/null
+    ;;
+  format)
+    part="${1:-}"; fstype="${2:-}"
+    valid_partition "$part" || exit 1
+    [ -b "$part" ] || exit 1
+    partition_mounted "$part" && exit 1
+    read -ra mkcmd <<< "$(mkfs_for "$fstype")" || exit 1
+    "${mkcmd[@]}" "$part" >/dev/null 2>&1
+    ;;
+  *)
+    exit 1
+    ;;
+esac

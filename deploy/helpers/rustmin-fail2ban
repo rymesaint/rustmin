@@ -1,0 +1,140 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_jail() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_-]+$ ]]
+}
+
+valid_ip() {
+  [[ "${1:-}" =~ ^[0-9A-Za-z:.%_-]+$ ]] && [[ "${1:-}" == *.* || "${1:-}" == *:* ]]
+}
+
+valid_duration() {
+  [[ "${1:-}" =~ ^(-1|[0-9]+[smhdw]?)$ ]]
+}
+
+edit_jail_local() {
+  local jail="$1" key="$2" value="$3"
+  python3 - "$jail" "$key" "$value" <<'PYEOF'
+import re
+import sys
+
+jail, key, value = sys.argv[1], sys.argv[2], sys.argv[3]
+path = "/etc/fail2ban/jail.local"
+
+try:
+    with open(path) as fh:
+        lines = fh.readlines()
+except FileNotFoundError:
+    lines = []
+
+section_re = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+key_re = re.compile(r"^\s*;?\s*" + re.escape(key) + r"\s*=")
+out = []
+current = None
+done = False
+insert_at = None
+
+for line in lines:
+    match = section_re.match(line)
+    if match:
+        if current == jail and not done and insert_at is None:
+            insert_at = len(out)
+        current = match.group(1).strip()
+        out.append(line)
+        continue
+    if current == jail and key_re.match(line):
+        if not done:
+            out.append(f"{key} = {value}\n")
+            done = True
+        continue
+    out.append(line)
+
+if current == jail and not done and insert_at is None:
+    insert_at = len(out)
+
+if not done:
+    if insert_at is not None:
+        out.insert(insert_at, f"{key} = {value}\n")
+    else:
+        if out and not out[-1].endswith("\n"):
+            out.append("\n")
+        out.append(f"[{jail}]\n{key} = {value}\n")
+        done = True
+
+with open(path, "w") as fh:
+    fh.writelines(out)
+PYEOF
+}
+
+LOCAL=/etc/fail2ban/jail.local
+
+case "$cmd" in
+  status)
+    fail2ban-client status 2>/dev/null
+    ;;
+  status-jail)
+    jail="${1:-}"; valid_jail "$jail" || exit 1
+    fail2ban-client status "$jail" 2>/dev/null
+    ;;
+  get)
+    jail="${1:-}"; param="${2:-}"
+    valid_jail "$jail" || exit 1
+    case "$param" in bantime|findtime|maxretry|logpath|usedns|dbfile) ;; *) exit 1 ;; esac
+    fail2ban-client get "$jail" "$param" 2>/dev/null
+    ;;
+  set)
+    jail="${1:-}"; key="${2:-}"; value="${3:-}"
+    valid_jail "$jail" || exit 1
+    case "$key" in
+      enabled) [[ "$value" == true || "$value" == false ]] || exit 1 ;;
+      bantime|findtime) valid_duration "$value" || exit 1 ;;
+      maxretry) [[ "$value" =~ ^[0-9]+$ ]] || exit 1 ;;
+      *) exit 1 ;;
+    esac
+    [ -f "$LOCAL" ] || exit 1
+    backup="$LOCAL.bak.panel-$(date +%s)"
+    cp -a -- "$LOCAL" "$backup" || exit 1
+    edit_jail_local "$jail" "$key" "$value" || { cat "$backup" > "$LOCAL"; exit 1; }
+    if ! fail2ban-client -t >/dev/null 2>&1; then
+      cat "$backup" > "$LOCAL"
+      exit 1
+    fi
+    fail2ban-client reload >/dev/null 2>&1 || true
+    ;;
+  write-local)
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    [ -s "$tmp" ] || exit 1
+    backup="$LOCAL.bak.panel-$(date +%s)"
+    cp -a -- "$LOCAL" "$backup" || exit 1
+    cat "$tmp" > "$LOCAL" || exit 1
+    if ! fail2ban-client -t >/dev/null 2>&1; then
+      cat "$backup" > "$LOCAL"
+      exit 1
+    fi
+    fail2ban-client reload >/dev/null 2>&1 || true
+    ;;
+  ban)
+    jail="${1:-}"; ip="${2:-}"
+    valid_jail "$jail" || exit 1
+    valid_ip "$ip" || exit 1
+    fail2ban-client set "$jail" banip "$ip" >/dev/null 2>&1
+    ;;
+  unban)
+    jail="${1:-}"; ip="${2:-}"
+    valid_jail "$jail" || exit 1
+    valid_ip "$ip" || exit 1
+    fail2ban-client set "$jail" unbanip "$ip" >/dev/null 2>&1
+    ;;
+  reload)
+    fail2ban-client reload >/dev/null 2>&1
+    ;;
+  *)
+    exit 1
+    ;;
+esac

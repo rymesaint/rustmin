@@ -1,0 +1,23 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  dmidecode)
+    type="${1:-}"
+    case "$type" in
+      system) dmidecode -t system 2>/dev/null ;;
+      baseboard) dmidecode -t baseboard 2>/dev/null ;;
+      bios) dmidecode -t bios 2>/dev/null ;;
+      chassis) dmidecode -t chassis 2>/dev/null ;;
+      processor) dmidecode -t processor 2>/dev/null ;;
+      memory) dmidecode -t memory 2>/dev/null ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  *)
+    exit 1
+    ;;
+esac

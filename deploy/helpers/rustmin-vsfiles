@@ -1,0 +1,67 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_user() {
+  [[ "${1:-}" =~ ^[a-z0-9_][a-z0-9_-]*$ ]] && getent passwd "$1" >/dev/null
+}
+
+valid_domain() {
+  [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$ ]] && [ "${#1}" -le 253 ]
+}
+
+case "$cmd" in
+  disk-cached)
+    user="${1:-}"; valid_user "$user" || exit 1
+    file="/opt/rustmin/vservers/diskcache/$user.tsv"
+    [ -f "$file" ] || exit 1
+    cat -- "$file"
+    ;;
+  disk-calc)
+    user="${1:-}"; valid_user "$user" || exit 1
+    home=$(getent passwd "$user" | cut -d: -f6)
+    cache_dir=/opt/rustmin/vservers/diskcache
+    install -d -m 0755 -- "$cache_dir" || exit 1
+    tmp="$cache_dir/.calc-$user.tmp"
+    trap 'rm -f "$tmp"' EXIT
+    {
+      printf 'updated\t%s\n' "$(date +%s)"
+      du -B1 --max-depth=1 -- "$home" 2>/dev/null | while IFS=$'\t' read -r bytes path; do
+        if [[ "$path" == "$home" ]]; then
+          printf 'home\t%s\n' "$bytes"
+        elif [[ "$path" == "$home/public_html" ]]; then
+          printf 'public_html\t%s\n' "$bytes"
+        fi
+      done
+    } > "$tmp" || exit 1
+    mv -- "$tmp" "$cache_dir/$user.tsv"
+    trap - EXIT
+    ;;
+  tail-log)
+    path="${1:-}"
+    case "$path" in
+      /var/log/virtualmin/*_log) ;;
+      /home/*/logs/*) ;;
+      *) exit 1 ;;
+    esac
+    [[ "$path" != *".."* ]] || exit 1
+    [[ "$path" =~ ^[A-Za-z0-9_./-]+$ ]] || exit 1
+    [ -f "$path" ] || exit 1
+    tail -n 300 -- "$path"
+    ;;
+  action-log)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    journalctl -u rustmin --no-pager -g "$domain" -n 100 --output=short-iso 2>/dev/null | tail -n 100
+    ;;
+  read-nginx)
+    domain="${1:-}"; valid_domain "$domain" || exit 1
+    file="/etc/nginx/sites-available/$domain.conf"
+    [ -f "$file" ] || exit 1
+    cat -- "$file"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

@@ -1,0 +1,167 @@
+#!/bin/bash
+set -euo pipefail
+if [ "${1:-}" = "test" ]; then
+  tpath="${2:-}"
+  [[ "$tpath" == /* ]] || exit 1
+  [[ "$tpath" != *"../"* ]] || exit 1
+  category=""
+  case "$tpath" in
+    /etc/nginx/*) category=nginx ;;
+    /etc/apache2/*) category=apache ;;
+    /etc/bind/*|/var/lib/bind/*) category=bind ;;
+    /etc/dovecot/*) category=dovecot ;;
+    /etc/mysql/*|/etc/my.cnf|/etc/mariadb.conf.d/*) category=mariadb ;;
+    /etc/postfix/*) category=postfix ;;
+    /etc/postgresql/*) category=postgresql ;;
+    /etc/postgresql/*) category=postgresql ;;
+    /etc/proftpd/*) category=proftpd ;;
+    /etc/spamassassin/*|/etc/default/spamassassin) category=spamassassin ;;
+    /etc/ssh/sshd_config|/etc/ssh/sshd_config.d/*) category=ssh ;;
+    /etc/ssh/ssh_config|/etc/ssh/ssh_config.d/*) category=sshclient ;;
+    /etc/Caddyfile|/etc/caddy/Caddyfile) category=caddy ;;
+    /etc/procmailrc|/home/*/.procmailrc) category=procmail ;;
+    *) exit 1 ;;
+  esac
+  [ -f "$tpath" ] || { echo "file tidak ditemukan: $tpath"; exit 1; }
+  set +e
+  case "$category" in
+    nginx) out=$(nginx -t 2>&1) ;;
+    apache) out=$(apachectl configtest 2>&1) ;;
+    bind) out=$(named-checkconf 2>&1) ;;
+    dovecot) out=$(doveconf -n 2>&1) ;;
+    postfix) out=$(postfix check 2>&1) ;;
+    postgresql)
+      ver=$(printf '%s' "$tpath" | awk -F/ '{print $4}')
+      bin="/usr/lib/postgresql/$ver/bin/postgres"
+      if [ -x "$bin" ]; then
+        out=$(su postgres -c "$bin -D /etc/postgresql/$ver/main -C max_connections" 2>&1)
+      else
+        out="binary postgres tidak ditemukan untuk cluster $ver"; code=1
+      fi
+      ;;
+    proftpd) out=$(proftpd -t 2>&1) ;;
+    spamassassin) out=$(spamassassin --lint 2>&1) ;;
+    ssh) out=$(sshd -t 2>&1) ;;
+    sshclient) out=$(ssh -F "$tpath" -G localhost 2>&1) ;;
+    caddy) out=$(caddy validate --config "$tpath" --adapter caddyfile 2>&1) ;;
+    mariadb) echo "tes konfigurasi tidak tersedia untuk MariaDB"; exit 2 ;;
+    *) echo "tes konfigurasi tidak tersedia untuk modul ini"; exit 2 ;;
+  esac
+  code=$?
+  printf '%s\n' "$out" | head -n 10
+  exit $code
+fi
+
+path="${1:-}"
+[[ "$path" == /* ]] || exit 1
+[[ "$path" != *"../"* ]] || exit 1
+
+category=""
+case "$path" in
+  /etc/nginx/*) category=nginx ;;
+  /etc/apache2/*) category=apache ;;
+  /etc/bind/*|/var/lib/bind/*) category=bind ;;
+  /etc/dovecot/*) category=dovecot ;;
+  /etc/mysql/*|/etc/my.cnf|/etc/mariadb.conf.d/*) category=mariadb ;;
+  /etc/postfix/*) category=postfix ;;
+  /etc/proftpd/*) category=proftpd ;;
+  /etc/spamassassin/*|/etc/default/spamassassin) category=spamassassin ;;
+  /etc/ssh/sshd_config|/etc/ssh/sshd_config.d/*) category=ssh ;;
+  /etc/Caddyfile|/etc/caddy/Caddyfile) category=caddy ;;
+  /etc/procmailrc|/home/*/.procmailrc) category=procmail ;;
+  *) exit 1 ;;
+esac
+
+backup_dir=/opt/rustmin/backups
+mkdir -p "$backup_dir"
+ts=$(date +%s)
+base=$(basename "$path")
+backup="$backup_dir/config-$ts-$base"
+had_file=0
+if [ -f "$path" ]; then
+  cp "$path" "$backup"
+  had_file=1
+fi
+
+restore() {
+  if [ "$had_file" = "1" ]; then
+    install -m 0644 "$backup" "$path"
+  else
+    rm -f "$path"
+    case "$path" in
+      /etc/nginx/sites-available/*) rm -f "/etc/nginx/sites-enabled/$(basename "$path")" ;;
+      /etc/apache2/sites-available/*) rm -f "/etc/apache2/sites-enabled/$(basename "$path")" ;;
+    esac
+  fi
+}
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp"
+install -m 0644 "$tmp" "$path"
+
+case "$path" in
+  /etc/nginx/sites-available/*)
+    ln -sf "../sites-available/$(basename "$path")" "/etc/nginx/sites-enabled/$(basename "$path")"
+    ;;
+  /etc/apache2/sites-available/*)
+    ln -sf "../sites-available/$(basename "$path")" "/etc/apache2/sites-enabled/$(basename "$path")"
+    ;;
+esac
+
+validate() {
+  case "$category" in
+    nginx) nginx -t >/dev/null 2>&1 ;;
+    apache) apachectl configtest >/dev/null 2>&1 ;;
+    bind) named-checkconf >/dev/null 2>&1 ;;
+    dovecot) doveconf -n >/dev/null 2>&1 ;;
+    postfix) postfix check >/dev/null 2>&1 ;;
+    postgresql)
+      ver=$(printf '%s' "$path" | awk -F/ '{print $4}')
+      bin="/usr/lib/postgresql/$ver/bin/postgres"
+      [ -x "$bin" ] || return 1
+      su postgres -c "$bin -D /etc/postgresql/$ver/main -C max_connections" >/dev/null 2>&1
+      ;;
+    proftpd) proftpd -t >/dev/null 2>&1 ;;
+    spamassassin) spamassassin --lint >/dev/null 2>&1 ;;
+    ssh) sshd -t >/dev/null 2>&1 ;;
+    sshclient) ssh -F "$path" -G localhost >/dev/null 2>&1 ;;
+    caddy) caddy validate --config "$path" --adapter caddyfile >/dev/null 2>&1 ;;
+    mariadb) true ;;
+    *) true ;;
+  esac
+}
+
+if ! validate; then
+  restore
+  exit 1
+fi
+
+case "$category" in
+  nginx) systemctl reload nginx >/dev/null 2>&1 || true ;;
+  apache) systemctl reload apache2 >/dev/null 2>&1 || systemctl restart apache2 >/dev/null 2>&1 || true ;;
+  bind) rndc reload >/dev/null 2>&1 || systemctl restart named >/dev/null 2>&1 || true ;;
+  dovecot) doveconf reload >/dev/null 2>&1 || systemctl reload dovecot >/dev/null 2>&1 || true ;;
+  postfix) systemctl reload postfix >/dev/null 2>&1 || systemctl restart postfix >/dev/null 2>&1 || true ;;
+  postgresql)
+    ver=$(printf '%s' "$path" | awk -F/ '{print $4}')
+    pg_ctlcluster "$ver" main reload >/dev/null 2>&1 || true
+    ;;
+  proftpd) systemctl restart proftpd >/dev/null 2>&1 || true ;;
+  spamassassin) systemctl restart spamassassin >/dev/null 2>&1 || true ;;
+  ssh) systemctl reload ssh >/dev/null 2>&1 || true ;;
+  caddy) systemctl reload caddy >/dev/null 2>&1 || caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || true ;;
+  mariadb)
+    if systemctl restart mariadb >/dev/null 2>&1; then
+      sleep 2
+      if ! systemctl is-active --quiet mariadb; then
+        restore
+        systemctl restart mariadb >/dev/null 2>&1 || true
+        exit 1
+      fi
+    else
+      restore
+      exit 1
+    fi
+    ;;
+esac

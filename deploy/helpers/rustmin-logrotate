@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_base() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && [[ "$1" != *".."* ]] && [[ "$1" != */* ]]
+}
+
+case "$cmd" in
+  rotate)
+    name="${1:-}"; valid_base "$name" || exit 1
+    file="/etc/logrotate.d/$name"
+    [ -f "$file" ] || exit 1
+    logrotate -f "$file"
+    ;;
+  install)
+    name="${1:-}"; valid_base "$name" || exit 1
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp"
+    if logrotate -d "$tmp" 2>&1 | grep -qiE '(^|[^a-z])error([^a-z]|$)'; then
+      exit 1
+    fi
+    install -m 0644 "$tmp" "/etc/logrotate.d/$name"
+    ;;
+  remove)
+    name="${1:-}"; valid_base "$name" || exit 1
+    rm -f -- "/etc/logrotate.d/$name"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

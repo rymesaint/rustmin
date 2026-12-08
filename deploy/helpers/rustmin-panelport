@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+port="${1:-}"
+
+[[ "$port" =~ ^[0-9]+$ ]] || exit 1
+[ "$port" -ge 1025 ] && [ "$port" -le 65535 ] || exit 1
+if [ "$port" = "8443" ]; then
+  echo "port 8443 dipakai panel sistem, tidak boleh diubah" >&2
+  exit 1
+fi
+
+env_file=/etc/rustmin/rustmin.env
+host=$(grep '^APP_URL=' "$env_file" | cut -d= -f2- | sed -E 's|^https?://||; s|/.*$||; s|:[0-9]+$||')
+vhost="/etc/nginx/sites-available/${host}.conf"
+current=$(grep '^SERVER_PORT=' "$env_file" | cut -d= -f2)
+if [ "$port" = "$current" ]; then
+  exit 0
+fi
+if ss -ltn | grep -q ":${port} "; then
+  echo "port $port sedang digunakan" >&2
+  exit 1
+fi
+
+backup_dir=/opt/rustmin/backups
+mkdir -p "$backup_dir"
+ts=$(date +%s)
+cp "$env_file" "$backup_dir/env-backup-$ts.env"
+cp "$vhost" "$backup_dir/vhost-backup-$ts.conf"
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+sed "s|^SERVER_PORT=.*|SERVER_PORT=${port}|" "$env_file" > "$tmp"
+install -m 0600 "$tmp" "$env_file"
+
+sed -i "s|proxy_pass http://127.0.0.1:[0-9]*;|proxy_pass http://127.0.0.1:${port};|g" "$vhost"
+
+if ! nginx -t 2>/dev/null; then
+  cp "$backup_dir/vhost-backup-$ts.conf" "$vhost"
+  cp "$backup_dir/env-backup-$ts.env" "$env_file"
+  chmod 0600 "$env_file"
+  exit 1
+fi
+
+systemctl reload nginx
+systemctl restart rustmin

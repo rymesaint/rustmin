@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+path="${1:-}"
+[[ "$path" == /* ]] || exit 1
+[[ "$path" != *"../"* ]] || exit 1
+
+case "$path" in
+  /etc/nginx/*|/etc/apache2/*|/etc/bind/*|/var/lib/bind/*|/etc/dovecot/*|/etc/mysql/*|/etc/my.cnf|/etc/mariadb.conf.d/*|/etc/postfix/*|/etc/postgresql/*|/etc/procmailrc|/home/*/.procmailrc|/etc/proftpd/*|/etc/spamassassin/*|/etc/default/spamassassin|/etc/ssh/sshd_config|/etc/ssh/sshd_config.d/*|/etc/ssh/ssh_config|/etc/ssh/ssh_config.d/*|/etc/Caddyfile)
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+
+[ -f "$path" ] || exit 1
+cat "$path"

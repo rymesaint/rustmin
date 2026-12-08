@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+name="${1:-}"
+case "$name" in
+  sources.list) dest=/etc/apt/sources.list ;;
+  10periodic) dest=/etc/apt/apt.conf.d/10periodic ;;
+  20auto-upgrades) dest=/etc/apt/apt.conf.d/20auto-upgrades ;;
+  *.list) dest="/etc/apt/sources.list.d/$name" ;;
+  *) echo "nama file tidak valid: $name" >&2; exit 1 ;;
+esac
+src="/opt/rustmin/apt/$name"
+install -m 0644 "$src" "$dest"

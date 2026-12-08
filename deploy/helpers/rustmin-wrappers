@@ -1,0 +1,76 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+file_for() {
+  case "${1:-}" in
+    allow) printf '/etc/hosts.allow' ;;
+    deny) printf '/etc/hosts.deny' ;;
+    *) return 1 ;;
+  esac
+}
+
+valid_daemon() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_@.-]+$ ]]
+}
+
+valid_clients() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9._\-/*@,!+[[:space:]]]+$ ]] && [[ "${1:-}" != *$'\n'* ]]
+}
+
+valid_content() {
+  local tmp="$1" line daemon clients
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *:* ]] || return 1
+    daemon="${line%%:*}"
+    clients="${line#*:}"
+    daemon="${daemon//[[:space:]]/}"
+    valid_daemon "$daemon" || return 1
+    valid_clients "$clients" || return 1
+  done < "$tmp"
+}
+
+case "$cmd" in
+  add)
+    which="${1:-}"; daemon="${2:-}"; clients="${3:-}"
+    file=$(file_for "$which") || exit 1
+    valid_daemon "$daemon" || exit 1
+    valid_clients "$clients" || exit 1
+    [ -f "$file" ] || exit 1
+    if [ -s "$file" ] && [ -n "$(tail -c 1 -- "$file")" ]; then
+      printf '\n' >> "$file"
+    fi
+    printf '%s: %s\n' "$daemon" "$clients" >> "$file"
+    ;;
+  delete)
+    which="${1:-}"; num="${2:-}"
+    file=$(file_for "$which") || exit 1
+    [[ "$num" =~ ^[0-9]+$ ]] && [ "$num" -ge 1 ] || exit 1
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    awk -v n="$num" '
+      /^[[:space:]]*#/ { print; next }
+      /^[[:space:]]*$/ { print; next }
+      { count++; if (count != n) print }
+    ' "$file" > "$tmp" || exit 1
+    cat "$tmp" > "$file"
+    ;;
+  write)
+    which="${1:-}"
+    file=$(file_for "$which") || exit 1
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    valid_content "$tmp" || exit 1
+    backup="$file.bak.panel-$(date +%s)"
+    cp -a -- "$file" "$backup" || exit 1
+    cat "$tmp" > "$file"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

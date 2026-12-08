@@ -1,0 +1,162 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+resolve_guard() {
+  local raw="${1:-}" write="${2:-0}" p
+  [[ "$raw" == /* ]] || return 1
+  p=$(realpath -m -- "$raw" 2>/dev/null) || return 1
+  case "$p" in
+    /proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/run|/run/*) return 1 ;;
+    /etc/shadow|/etc/shadow-|/etc/gshadow|/etc/gshadow-) return 1 ;;
+  esac
+  if [[ "$write" == 1 ]]; then
+    case "$p" in
+      /boot|/boot/*) return 1 ;;
+    esac
+  fi
+  printf '%s' "$p"
+}
+
+is_critical() {
+  case "${1:-}" in
+    /|/bin|/boot|/etc|/home|/lib|/lib64|/opt|/root|/sbin|/srv|/usr|/var|/etc/passwd|/etc/group|/etc/fstab|/etc/shadow|/etc/gshadow|/opt/rustmin) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+sanitize_name() {
+  local n
+  n=$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '-')
+  [[ -n "$n" && "$n" != "." && "$n" != ".." ]] || n="download"
+  printf '%s' "$n"
+}
+
+case "$cmd" in
+  list)
+    p=$(resolve_guard "${1:-}" 0) || exit 1
+    [ -d "$p" ] || exit 1
+    find "$p" -mindepth 1 -maxdepth 1 -printf '%y\t%f\t%s\t%M\t%u:%g\t%T@\n' 2>/dev/null | sort
+    ;;
+  read)
+    p=$(resolve_guard "${1:-}" 0) || exit 1
+    [ -f "$p" ] || exit 1
+    size=$(stat -c %s -- "$p") || exit 1
+    [ "$size" -le 2097152 ] || exit 2
+    cat -- "$p"
+    ;;
+  write)
+    p=$(resolve_guard "${1:-}" 1) || exit 1
+    [ -d "$p" ] && exit 1
+    parent=$(dirname -- "$p")
+    [ -d "$parent" ] || exit 1
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    if [ -f "$p" ]; then
+      cat "$tmp" > "$p" || exit 1
+    else
+      install -m 0644 -- "$tmp" "$p" || exit 1
+    fi
+    ;;
+  mkdir)
+    p=$(resolve_guard "${1:-}" 1) || exit 1
+    [ -d "$(dirname -- "$p")" ] || exit 1
+    [ -e "$p" ] && exit 1
+    mkdir -- "$p"
+    ;;
+  create)
+    p=$(resolve_guard "${1:-}" 1) || exit 1
+    [ -d "$(dirname -- "$p")" ] || exit 1
+    [ -e "$p" ] && exit 1
+    : > "$p"
+    ;;
+  rename)
+    src=$(resolve_guard "${1:-}" 1) || exit 1
+    dst=$(resolve_guard "${2:-}" 1) || exit 1
+    is_critical "$src" && exit 1
+    [ -e "$src" ] || exit 1
+    [ -e "$dst" ] && exit 1
+    [ -d "$(dirname -- "$dst")" ] || exit 1
+    mv -- "$src" "$dst"
+    ;;
+  copy)
+    src=$(resolve_guard "${1:-}" 0) || exit 1
+    dst=$(resolve_guard "${2:-}" 1) || exit 1
+    [ -e "$src" ] || exit 1
+    [ -e "$dst" ] && exit 1
+    [ -d "$(dirname -- "$dst")" ] || exit 1
+    cp -a -- "$src" "$dst"
+    ;;
+  delete)
+    p=$(resolve_guard "${1:-}" 1) || exit 1
+    is_critical "$p" && exit 1
+    [ -e "$p" ] || [ -L "$p" ] || exit 1
+    rm -rf -- "$p"
+    ;;
+  chmod)
+    mode="${1:-}"; p=$(resolve_guard "${2:-}" 1) || exit 1
+    [[ "$mode" =~ ^[0-7]{3,4}$ ]] || exit 1
+    [ -e "$p" ] || exit 1
+    chmod -- "$mode" "$p"
+    ;;
+  chown)
+    owner="${1:-}"; group="${2:-}"; p=$(resolve_guard "${3:-}" 1) || exit 1
+    [[ "$owner" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
+    [[ "$group" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
+    getent passwd "$owner" >/dev/null || exit 1
+    getent group "$group" >/dev/null || exit 1
+    [ -e "$p" ] || exit 1
+    chown -- "$owner:$group" "$p"
+    ;;
+  download-web)
+    url="${1:-}"; dir=$(resolve_guard "${2:-}" 1) || exit 1
+    [[ "$url" =~ ^https?://[^[:space:]]+$ ]] || exit 1
+    [ -d "$dir" ] || exit 1
+    raw="${url%%\?*}"; raw="${raw%%#*}"
+    name=$(sanitize_name "$(basename -- "$raw")")
+    dest="$dir/$name"
+    n=1
+    while [ -e "$dest" ]; do
+      dest="$dir/${name%.*}-$n.${name##*.}"
+      [ "$dest" != "$dir/$name" ] || dest="$dir/$name-$n"
+      n=$((n + 1))
+    done
+    if ! curl -fsSL --max-time 600 --max-filesize 524288000 -o "$dest" -- "$url"; then
+      rm -f -- "$dest"
+      exit 1
+    fi
+    printf '%s' "$(basename -- "$dest")"
+    ;;
+  install-upload)
+    srcraw="${1:-}"; dst=$(resolve_guard "${2:-}" 1) || exit 1
+    src=$(realpath -m -- "$srcraw" 2>/dev/null) || exit 1
+    case "$src" in /tmp/*) ;; *) exit 1 ;; esac
+    [ -f "$src" ] || exit 1
+    [ -d "$dst" ] && exit 1
+    [ -d "$(dirname -- "$dst")" ] || exit 1
+    install -m 0644 -- "$src" "$dst"
+    ;;
+  stage)
+    src=$(resolve_guard "${1:-}" 0) || exit 1
+    [ -e "$src" ] || exit 1
+    outdir=/opt/rustmin/backups/file-downloads
+    install -d -o rustmin -g rustmin -m 0755 -- "$outdir" || exit 1
+    stamp=$(date +%s%N)
+    base=$(sanitize_name "$(basename -- "$src")")
+    if [ -d "$src" ]; then
+      out="$outdir/fm-$stamp-$base.tar.gz"
+      tar -czf "$out" -C "$(dirname -- "$src")" -- "$base" || exit 1
+    else
+      out="$outdir/fm-$stamp-$base"
+      cp -a -- "$src" "$out" || exit 1
+      chmod 0644 -- "$out" || exit 1
+    fi
+    printf '%s' "$out"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+key="${1:-}"
+value="${2:-}"
+
+case "$key" in
+  LOG_LEVEL)
+    case "$value" in error|warn|info|debug|trace) ;; *) exit 1 ;; esac
+    ;;
+  SESSION_LIFETIME)
+    [[ "$value" =~ ^[0-9]+$ ]] || exit 1
+    [ "$value" -ge 5 ] && [ "$value" -le 10080 ] || exit 1
+    ;;
+  APP_URL)
+    [[ "$value" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || exit 1
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+
+env_file=/etc/rustmin/rustmin.env
+backup_dir=/opt/rustmin/backups
+mkdir -p "$backup_dir"
+ts=$(date +%s)
+cp "$env_file" "$backup_dir/env-backup-$ts.env"
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+if grep -q "^${key}=" "$env_file"; then
+  sed "s|^${key}=.*|${key}=${value}|" "$env_file" > "$tmp"
+else
+  cp "$env_file" "$tmp"
+  printf '%s=%s\n' "$key" "$value" >> "$tmp"
+fi
+
+install -m 0600 "$tmp" "$env_file"
+systemctl restart rustmin

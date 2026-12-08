@@ -1,0 +1,332 @@
+#!/bin/bash
+set -uo pipefail
+
+if [ "${1:-}" = "--port" ]; then
+  [[ "${2:-}" =~ ^[0-9]+$ ]] || exit 1
+  PANEL_PGPORT="$2"
+  export PANEL_PGPORT
+  shift 2
+fi
+
+cmd="${1:-}"
+shift || true
+
+valid_ident() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_$]+$ ]]
+}
+
+valid_role() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_.$-]+$ ]]
+}
+
+esc_sql_string() {
+  local s="$1"
+  s=${s//\\/\\\\}
+  s=${s//\'/\\\'}
+  printf '%s' "$s"
+}
+
+run_sql() {
+  local db="${PGDATABASE:-postgres}"
+  local port_args=()
+  if [ -n "${PANEL_PGPORT:-}" ]; then
+    port_args=(-p "$PANEL_PGPORT")
+  fi
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -U postgres "${port_args[@]}" -d "$db" -At -F "$(printf '\t')" -c "$1"
+}
+
+case "$cmd" in
+  ping)
+    run_sql "SELECT 1" >/dev/null 2>&1 && echo "postgresql is alive" || echo "postgresql tidak merespons"
+    ;;
+  dbs)
+    dbnames=$(run_sql "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname;")
+    while IFS= read -r db; do
+      [ -n "$db" ] || continue
+      valid_ident "$db" || continue
+      counts=$(PGDATABASE="$db" run_sql "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')), (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='v' AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')), (SELECT count(*) FROM pg_indexes WHERE schemaname NOT IN ('pg_catalog','information_schema','pg_toast')), pg_database_size(current_database())/1024/1024;")
+      printf '%s\t%s\n' "$db" "$counts"
+    done <<< "$dbnames"
+    ;;
+  tables)
+    db="${1:-}"; valid_ident "$db" || exit 1
+    PGDATABASE="$db" run_sql "SELECT n.nspname, c.relname, CASE c.relkind WHEN 'r' THEN 'BASE TABLE' WHEN 'p' THEN 'PARTITIONED' WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'f' THEN 'FOREIGN' ELSE c.relkind::text END, pg_get_userbyid(c.relowner), ROUND(pg_total_relation_size(c.oid)/1048576.0,2), c.reltuples::bigint, (SELECT count(*) FROM pg_indexes i WHERE i.schemaname=n.nspname AND i.tablename=c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','v','m','f') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast') ORDER BY n.nspname, c.relname;"
+    ;;
+  columns)
+    db="${1:-}"; schema="${2:-public}"; table="${3:-}"
+    valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+    PGDATABASE="$db" run_sql "SELECT column_name, data_type, is_nullable, '', COALESCE(column_default,''), '' FROM information_schema.columns WHERE table_schema='$schema' AND table_name='$table' ORDER BY ordinal_position;"
+    ;;
+  pk)
+    db="${1:-}"; schema="${2:-public}"; table="${3:-}"
+    valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+    PGDATABASE="$db" run_sql "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = '\"$schema\".\"$table\"'::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum);"
+    ;;
+  rows)
+    db="${1:-}"; schema="${2:-public}"; table="${3:-}"; limit="${4:-100}"; offset="${5:-0}"
+    valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+    [[ "$limit" =~ ^[0-9]+$ ]] || exit 1; [[ "$offset" =~ ^[0-9]+$ ]] || exit 1
+    [ "$limit" -ge 1 ] && [ "$limit" -le 500 ] || exit 1
+    cols=$(PGDATABASE="$db" run_sql "SELECT string_agg(concat('CASE WHEN \"', column_name, '\" IS NULL THEN ''NULL'' ELSE ''H:'' || encode(convert_to(\"', column_name, '\"::text, ''UTF8''), ''hex'') END'), ',') FROM information_schema.columns WHERE table_schema='$schema' AND table_name='$table';")
+    [ -n "$cols" ] || exit 1
+    PGDATABASE="$db" run_sql "SELECT $cols FROM \"$schema\".\"$table\" LIMIT $limit OFFSET $offset;"
+    ;;
+  update-cell)
+    db="${1:-}"; schema="${2:-public}"; table="${3:-}"; column="${4:-}"; pkcol="${5:-}"; pkhex="${6:-}"; valhex="${7:-}"
+    valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+    valid_ident "$column" || exit 1; valid_ident "$pkcol" || exit 1
+    [[ "$pkhex" =~ ^[0-9a-fA-F]*$ ]] || exit 1; [[ "$valhex" =~ ^[0-9a-fA-F]*$ ]] || exit 1
+    PGDATABASE="$db" run_sql "UPDATE \"$schema\".\"$table\" SET \"$column\" = convert_from(decode('$valhex','hex'),'UTF8') WHERE ctid IN (SELECT ctid FROM \"$schema\".\"$table\" WHERE \"$pkcol\"::text = convert_from(decode('$pkhex','hex'),'UTF8') LIMIT 1);"
+    ;;
+  delete-row)
+    db="${1:-}"; schema="${2:-public}"; table="${3:-}"; pkcol="${4:-}"; pkhex="${5:-}"
+    valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1; valid_ident "$pkcol" || exit 1
+    [[ "$pkhex" =~ ^[0-9a-fA-F]*$ ]] || exit 1
+    PGDATABASE="$db" run_sql "DELETE FROM \"$schema\".\"$table\" WHERE ctid IN (SELECT ctid FROM \"$schema\".\"$table\" WHERE \"$pkcol\"::text = convert_from(decode('$pkhex','hex'),'UTF8') LIMIT 1);"
+    ;;
+  create-db)
+    name="${1:-}"; valid_ident "$name" || exit 1
+    run_sql "CREATE DATABASE \"$name\" ENCODING 'UTF8';"
+    ;;
+  rename-db)
+    old="${1:-}"; new="${2:-}"
+    valid_ident "$old" || exit 1; valid_ident "$new" || exit 1
+    case "$old" in postgres|template0|template1) exit 1 ;; esac
+    run_sql "ALTER DATABASE \"$old\" RENAME TO \"$new\";"
+    ;;
+  drop-db)
+    name="${1:-}"; valid_ident "$name" || exit 1
+    case "$name" in postgres|template0|template1) exit 1 ;; esac
+    run_sql "DROP DATABASE \"$name\";"
+    ;;
+  users)
+    run_sql "SELECT rolname, (CASE WHEN rolcanlogin THEN 'login' ELSE 'nologin' END) || CASE WHEN rolsuper THEN ',superuser' ELSE '' END || CASE WHEN rolcreatedb THEN ',createdb' ELSE '' END || CASE WHEN rolcreaterole THEN ',createrole' ELSE '' END || CASE WHEN rolreplication THEN ',replication' ELSE '' END, rolcanlogin FROM pg_roles ORDER BY rolname;" | awk -F '\t' '{print $1"\tlocalhost\t"$2}'
+    ;;
+  grants)
+    user="${1:-}"; valid_role "$user" || exit 1
+    u=$(esc_sql_string "$user")
+    run_sql "SELECT 'GRANT ' || privilege_type || ' ON ' || table_schema || '.' || table_name || ' TO ' || grantee FROM information_schema.role_table_grants WHERE grantee='$u' ORDER BY table_schema, table_name;" || true
+    run_sql "SELECT 'GRANT ' || privilege_type || ' ON COLUMN ' || table_schema || '.' || table_name || '.' || column_name || ' TO ' || grantee FROM information_schema.column_privileges WHERE grantee='$u' ORDER BY table_schema, table_name, ordinal_position;" || true
+    run_sql "SELECT 'GRANT ' || privilege_type || ' ON DATABASE ' || datname || ' TO ' || grantee FROM (SELECT d.datname, (aclexplode(coalesce(d.datacl, acldefault('d', d.datdba)))).grantee::regrole::text AS grantee, (aclexplode(coalesce(d.datacl, acldefault('d', d.datdba)))).privilege_type FROM pg_database d) s WHERE grantee='$u';" || true
+    ;;
+  create-user)
+    user="${1:-}"; valid_role "$user" || exit 1
+    IFS= read -r pass || pass=""
+    u=$(esc_sql_string "$user"); p=$(esc_sql_string "$pass")
+    if [ -n "$pass" ]; then
+      run_sql "CREATE ROLE \"$user\" WITH LOGIN PASSWORD '$p';" || exit 1
+    else
+      run_sql "CREATE ROLE \"$user\" WITH LOGIN;" || exit 1
+    fi
+    ;;
+  drop-user)
+    user="${1:-}"; valid_role "$user" || exit 1
+    [ "$user" = "postgres" ] && exit 1
+    run_sql "DROP ROLE \"$user\";"
+    ;;
+  grant)
+    user="${1:-}"; scope="${2:-}"; db="${3:-}"; schema="${4:-public}"; table="${5:-}"; columns="${6:-}"; privs="${7:-}"; gopt="${8:-0}"
+    valid_role "$user" || exit 1
+    priv_list=$(printf '%s' "$privs" | tr ',' ' ')
+    for p in $priv_list; do
+      case "$p" in
+        SELECT|INSERT|UPDATE|DELETE|TRUNCATE|REFERENCES|TRIGGER|CREATE|CONNECT|TEMPORARY|USAGE|EXECUTE|LOGIN|CREATEDB|CREATEROLE|REPLICATION|BYPASSRLS) ;;
+        *) exit 1 ;;
+      esac
+    done
+    [ -n "$priv_list" ] || exit 1
+    suffix=""
+    [ "$gopt" = "1" ] && suffix=" WITH GRANT OPTION"
+    case "$scope" in
+      global)
+        run_sql "ALTER ROLE \"$user\" WITH $priv_list;"
+        ;;
+      database)
+        valid_ident "$db" || exit 1
+        PGDATABASE="$db" run_sql "GRANT $priv_list ON DATABASE \"$db\" TO \"$user\"$suffix;" || run_sql "GRANT $priv_list ON DATABASE \"$db\" TO \"$user\"$suffix;"
+        ;;
+      schema)
+        valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1
+        PGDATABASE="$db" run_sql "GRANT $priv_list ON SCHEMA \"$schema\" TO \"$user\"$suffix;"
+        ;;
+      table)
+        valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+        PGDATABASE="$db" run_sql "GRANT $priv_list ON TABLE \"$schema\".\"$table\" TO \"$user\"$suffix;"
+        ;;
+      field)
+        valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+        col_list=""
+        IFS=',' read -ra carr <<< "$columns"
+        for c in "${carr[@]}"; do
+          c=$(printf '%s' "$c" | tr -d '[:space:]')
+          valid_ident "$c" || exit 1
+          col_list="${col_list:+$col_list,}\"$c\""
+        done
+        [ -n "$col_list" ] || exit 1
+        PGDATABASE="$db" run_sql "GRANT $priv_list ON TABLE \"$schema\".\"$table\" ($col_list) TO \"$user\"$suffix;"
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  revoke)
+    user="${1:-}"; scope="${2:-}"; db="${3:-}"; schema="${4:-public}"; table="${5:-}"; columns="${6:-}"; privs="${7:-}"
+    valid_role "$user" || exit 1
+    priv_list=$(printf '%s' "$privs" | tr ',' ' ')
+    for p in $priv_list; do
+      case "$p" in
+        SELECT|INSERT|UPDATE|DELETE|TRUNCATE|REFERENCES|TRIGGER|CREATE|CONNECT|TEMPORARY|USAGE|EXECUTE|LOGIN|CREATEDB|CREATEROLE|REPLICATION|BYPASSRLS) ;;
+        *) exit 1 ;;
+      esac
+    done
+    [ -n "$priv_list" ] || exit 1
+    case "$scope" in
+      global)
+        neg=""
+        for p in $priv_list; do
+          case "$p" in
+            LOGIN) neg="$neg NOLOGIN" ;;
+            CREATEDB) neg="$neg NOCREATEDB" ;;
+            CREATEROLE) neg="$neg NOCREATEROLE" ;;
+            REPLICATION) neg="$neg NOREPLICATION" ;;
+            BYPASSRLS) neg="$neg NOBYPASSRLS" ;;
+            *) neg="$neg NO$p" ;;
+          esac
+        done
+        run_sql "ALTER ROLE \"$user\" WITH $neg;"
+        ;;
+      database)
+        valid_ident "$db" || exit 1
+        PGDATABASE="$db" run_sql "REVOKE $priv_list ON DATABASE \"$db\" FROM \"$user\";" || run_sql "REVOKE $priv_list ON DATABASE \"$db\" FROM \"$user\";"
+        ;;
+      schema)
+        valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1
+        PGDATABASE="$db" run_sql "REVOKE $priv_list ON SCHEMA \"$schema\" FROM \"$user\";"
+        ;;
+      table)
+        valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+        PGDATABASE="$db" run_sql "REVOKE $priv_list ON TABLE \"$schema\".\"$table\" FROM \"$user\";"
+        ;;
+      field)
+        valid_ident "$db" || exit 1; valid_ident "$schema" || exit 1; valid_ident "$table" || exit 1
+        col_list=""
+        IFS=',' read -ra carr <<< "$columns"
+        for c in "${carr[@]}"; do
+          c=$(printf '%s' "$c" | tr -d '[:space:]')
+          valid_ident "$c" || exit 1
+          col_list="${col_list:+$col_list,}\"$c\""
+        done
+        [ -n "$col_list" ] || exit 1
+        PGDATABASE="$db" run_sql "REVOKE $priv_list ON TABLE \"$schema\".\"$table\" ($col_list) FROM \"$user\";"
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  binlog)
+    run_sql "SHOW wal_level;"
+    run_sql "SHOW archive_mode;"
+    run_sql "SHOW max_wal_size;"
+    run_sql "SHOW wal_keep_size;"
+    echo "--FILES--"
+    run_sql "SELECT name, size FROM pg_ls_waldir() ORDER BY name;" || true
+    ;;
+  connection)
+    run_sql "SELECT version(), current_setting('port'), current_setting('unix_socket_directories'), current_setting('listen_addresses'), (SELECT count(*) FROM pg_stat_activity), current_setting('max_connections'), (SELECT extract(epoch from (now() - pg_postmaster_start_time()))::bigint);"
+    echo "--PROCESSLIST--"
+    run_sql "SELECT pid, usename, coalesce(client_addr::text,''), coalesce(datname,''), state, extract(epoch from (now() - query_start))::bigint, coalesce(state,''), left(replace(replace(coalesce(query,''),chr(9),' '),chr(10),' '),200) FROM pg_stat_activity ORDER BY pid;"
+    ;;
+  ssl)
+    run_sql "SELECT name, setting FROM pg_settings WHERE name IN ('ssl','ssl_cert_file','ssl_key_file','ssl_ca_file','ssl_cipher_suites','ssl_min_protocol_version','data_directory') ORDER BY name;"
+    cert=$(run_sql "SHOW ssl_cert_file;")
+    datadir=$(run_sql "SHOW data_directory;")
+    case "$cert" in
+      /*) certpath="$cert" ;;
+      *) certpath="$datadir/$cert" ;;
+    esac
+    if [ -f "$certpath" ]; then
+      openssl x509 -noout -enddate -in "$certpath" 2>/dev/null || true
+    fi
+    ;;
+  admin-password)
+    IFS= read -r pass || exit 1
+    [ -n "$pass" ] || exit 1
+    p=$(esc_sql_string "$pass")
+    run_sql "ALTER ROLE postgres WITH PASSWORD '$p';"
+    ;;
+  hba-file)
+    run_sql "SHOW hba_file;"
+    ;;
+  hba-list)
+    run_sql "SELECT line_number, type, coalesce(array_to_string(database,','),''), coalesce(array_to_string(user_name,','),''), coalesce(address,''), coalesce(netmask::text,''), coalesce(auth_method,''), coalesce(error,'') FROM pg_hba_file_rules ORDER BY line_number;"
+    ;;
+  hba-add)
+    htype="${1:-}"; hdb="${2:-}"; huser="${3:-}"; haddr="${4:-}"; hmethod="${5:-}"
+    case "$htype" in local|host|hostssl|hostnossl) ;; *) exit 1 ;; esac
+    case "$hmethod" in trust|reject|md5|password|scram-sha-256|ident|peer|pam|ldap|cert|gss|sspi|radius|bsd) ;; *) exit 1 ;; esac
+    valid_list() {
+      local v="$1" part
+      IFS=',' read -ra parts <<< "$v"
+      for part in "${parts[@]}"; do
+        if [ "$part" != "all" ] && ! valid_ident "$part"; then return 1; fi
+      done
+      return 0
+    }
+    valid_list "$hdb" || exit 1
+    valid_list "$huser" || exit 1
+    if [ "$htype" != "local" ]; then
+      [[ "$haddr" =~ ^[A-Za-z0-9._:/-]+$ ]] || exit 1
+    fi
+    hbafile=$(run_sql "SHOW hba_file;")
+    [ -f "$hbafile" ] || exit 1
+    mkdir -p /opt/rustmin/backups
+    backup="/opt/rustmin/backups/pg_hba-$(date +%s).conf"
+    cp "$hbafile" "$backup"
+    if [ "$htype" = "local" ]; then
+      printf '%s %s %s %s\n' "$htype" "$hdb" "$huser" "$hmethod" >> "$hbafile"
+    else
+      printf '%s %s %s %s %s\n' "$htype" "$hdb" "$huser" "$haddr" "$hmethod" >> "$hbafile"
+    fi
+    if ! run_sql "SELECT pg_reload_conf();" >/dev/null 2>&1; then
+      cp "$backup" "$hbafile"; exit 1
+    fi
+    sleep 1
+    errs=$(run_sql "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL;")
+    if [ "$errs" != "0" ]; then
+      cp "$backup" "$hbafile"
+      run_sql "SELECT pg_reload_conf();" >/dev/null 2>&1 || true
+      exit 1
+    fi
+    ;;
+  hba-delete)
+    lineno="${1:-}"
+    [[ "$lineno" =~ ^[0-9]+$ ]] || exit 1
+    hbafile=$(run_sql "SHOW hba_file;")
+    [ -f "$hbafile" ] || exit 1
+    mkdir -p /opt/rustmin/backups
+    backup="/opt/rustmin/backups/pg_hba-$(date +%s).conf"
+    cp "$hbafile" "$backup"
+    tmp=$(mktemp)
+    awk -v n="$lineno" 'NR!=n' "$hbafile" > "$tmp"
+    install -m 0640 -o postgres -g postgres "$tmp" "$hbafile"
+    rm -f "$tmp"
+    if ! run_sql "SELECT pg_reload_conf();" >/dev/null 2>&1; then
+      cp "$backup" "$hbafile"; exit 1
+    fi
+    sleep 1
+    errs=$(run_sql "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL;")
+    if [ "$errs" != "0" ]; then
+      cp "$backup" "$hbafile"
+      run_sql "SELECT pg_reload_conf();" >/dev/null 2>&1 || true
+      exit 1
+    fi
+    ;;
+  dump)
+    db="${1:-}"; base="${2:-}"
+    valid_ident "$db" || exit 1
+    [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.sql\.gz$ ]] || exit 1
+    mkdir -p /opt/rustmin/db-backups
+    runuser -u postgres -- pg_dump -p "${PANEL_PGPORT:-5432}" -d "$db" | gzip -c > "/opt/rustmin/db-backups/$base"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

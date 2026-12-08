@@ -1,0 +1,119 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+version="${1:-}"
+sapi="${2:-}"
+
+case "$version" in 7.4|8.2|8.3|8.4|8.5) ;; *) exit 1 ;; esac
+case "$sapi" in fpm|cli|cgi|apache2) ;; *) exit 1 ;; esac
+
+file="/etc/php/$version/$sapi/php.ini"
+[ -f "$file" ] || exit 1
+
+case "$version" in
+  7.4) phpbin=/usr/bin/php7.4 ;;
+  8.2) phpbin=/usr/bin/php8.2 ;;
+  8.3) phpbin=/usr/bin/php8.3 ;;
+  8.4) phpbin=/usr/bin/php8.4 ;;
+  *) phpbin=/usr/bin/php8.5 ;;
+esac
+[ -x "$phpbin" ] || exit 1
+
+reload_fpm() {
+  if [[ "$sapi" == fpm ]]; then
+    case "$version" in
+      7.4|8.2|8.3|8.4)
+        systemctl reload-or-restart "php${version}-fpm" >/dev/null 2>&1 || true
+        ;;
+    esac
+  fi
+}
+
+valid_value() {
+  local directive="$1" value="$2"
+  case "$value" in
+    *$'\n'*|*$'\r'*) return 1 ;;
+  esac
+  case "$directive" in
+    memory_limit|upload_max_filesize|post_max_size)
+      [[ "$value" =~ ^(-1|[0-9]+[KMGkmg]?)$ ]]
+      ;;
+    max_execution_time|max_input_time|max_input_vars|max_file_uploads|precision)
+      [[ "$value" =~ ^[0-9]+$ ]]
+      ;;
+    display_errors|display_startup_errors|log_errors|expose_php|allow_url_fopen|allow_url_include|file_uploads)
+      [[ "$value" == On || "$value" == Off ]]
+      ;;
+    date.timezone)
+      [[ "$value" =~ ^[A-Za-z0-9_+\-/]+$ ]]
+      ;;
+    error_reporting)
+      [[ "$value" =~ ^[A-Za-z0-9_~\&|\(\)[:space:]]+$ ]]
+      ;;
+    default_charset)
+      [[ "$value" =~ ^[A-Za-z0-9._-]+$ ]]
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+case "$cmd" in
+  read)
+    cat -- "$file"
+    ;;
+  set)
+    directive="${3:-}"
+    value="${4:-}"
+    valid_value "$directive" "$value" || exit 1
+    backup="$file.bak.panel-$(date +%s)"
+    cp -a -- "$file" "$backup" || exit 1
+    python3 - "$file" "$directive" "$value" <<'PYEOF'
+import re
+import sys
+
+path, directive, value = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(path) as fh:
+    lines = fh.readlines()
+
+pattern = re.compile(r"^\s*;?\s*" + re.escape(directive) + r"\s*=")
+out = []
+done = False
+for line in lines:
+    if pattern.match(line):
+        if not done:
+            out.append(f"{directive} = {value}\n")
+            done = True
+    else:
+        out.append(line)
+if not done:
+    out.append(f"{directive} = {value}\n")
+
+with open(path, "w") as fh:
+    fh.writelines(out)
+PYEOF
+    if ! "$phpbin" -c "$file" -v >/dev/null 2>&1; then
+      cat "$backup" > "$file"
+      exit 1
+    fi
+    reload_fpm
+    ;;
+  write)
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    [ -s "$tmp" ] || exit 1
+    if ! "$phpbin" -c "$tmp" -v >/dev/null 2>&1; then
+      exit 1
+    fi
+    backup="$file.bak.panel-$(date +%s)"
+    cp -a -- "$file" "$backup" || exit 1
+    cat "$tmp" > "$file" || exit 1
+    reload_fpm
+    ;;
+  *)
+    exit 1
+    ;;
+esac

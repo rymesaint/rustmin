@@ -1,0 +1,179 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_domain() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && [ "${#1}" -le 253 ]
+}
+
+valid_server() {
+  [[ "${1:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "${1:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]
+}
+
+valid_map() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && [[ "${1:-}" != *".."* ]]
+}
+
+case "$cmd" in
+  installed)
+    if command -v ypbind >/dev/null 2>&1; then
+      echo yes
+    else
+      echo no
+    fi
+    ;;
+  ypwhich)
+    ypwhich 2>&1 || true
+    ;;
+  client-apply)
+    domain="${1:-}"; servers="${2:-}"
+    valid_domain "$domain" || exit 1
+    [ -n "$servers" ] || exit 1
+    IFS=',' read -ra list <<< "$servers"
+    [ "${#list[@]}" -ge 1 ] || exit 1
+    for server in "${list[@]}"; do
+      valid_server "$server" || exit 1
+    done
+    {
+      echo "# Managed by server panel"
+      for server in "${list[@]}"; do
+        echo "domain $domain server $server"
+      done
+    } > /etc/yp.conf || exit 1
+    python3 - <<'PYEOF'
+import datetime
+
+path = "/etc/nsswitch.conf"
+try:
+    with open(path) as fh:
+        lines = fh.readlines()
+except FileNotFoundError:
+    lines = []
+
+stamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+with open(f"{path}.bak.panel-{stamp}", "w") as fh:
+    fh.writelines(lines)
+
+out = []
+changed = set()
+for line in lines:
+    stripped = line.strip()
+    if ":" in stripped and not stripped.startswith("#"):
+        key = stripped.split(":", 1)[0].strip()
+        if key in ("passwd", "group", "shadow", "hosts") and key not in changed:
+            fields = stripped.split(":", 1)[1].split()
+            if "nis" not in fields:
+                fields.append("nis")
+            out.append(f"{key}: " + " ".join(fields) + "\n")
+            changed.add(key)
+            continue
+    out.append(line)
+
+with open(path, "w") as fh:
+    fh.writelines(out)
+PYEOF
+    systemctl enable --now ypbind >/dev/null 2>&1 || systemctl restart ypbind >/dev/null 2>&1 || true
+    ;;
+  server-apply)
+    nissserver="${1:-}"; nisclient="${2:-}"
+    [[ "$nissserver" == yes || "$nissserver" == no ]] || exit 1
+    [[ "$nisclient" == yes || "$nisclient" == no ]] || exit 1
+    python3 - "$nissserver" "$nisclient" <<'PYEOF'
+import sys
+
+nissserver, nisclient = sys.argv[1], sys.argv[2]
+path = "/etc/default/nis"
+try:
+    with open(path) as fh:
+        lines = fh.readlines()
+except FileNotFoundError:
+    lines = []
+
+updates = {"NISSERVER": nissserver, "NISCLIENT": nisclient}
+seen = set()
+out = []
+for line in lines:
+    stripped = line.strip()
+    matched = False
+    for key in updates:
+        if stripped.startswith(key + "="):
+            out.append(f"{key}={updates[key]}\n")
+            seen.add(key)
+            matched = True
+            break
+    if not matched:
+        out.append(line)
+
+for key, value in updates.items():
+    if key not in seen:
+        out.append(f"{key}={value}\n")
+
+with open(path, "w") as fh:
+    fh.writelines(out)
+PYEOF
+    ;;
+  make-maps)
+    [ -d /var/yp ] || exit 1
+    make -C /var/yp
+    ;;
+  service)
+    name="${1:-}"; action="${2:-}"
+    case "$name" in ypbind|ypserv|rpcbind) ;; *) exit 1 ;; esac
+    case "$action" in start|stop|restart|enable|disable) ;; *) exit 1 ;; esac
+    systemctl "$action" "$name" 2>/dev/null
+    ;;
+  service-status)
+    name="${1:-}"
+    case "$name" in ypbind|ypserv|rpcbind) ;; *) exit 1 ;; esac
+    systemctl is-active "$name" 2>/dev/null
+    ;;
+  read)
+    key="${1:-}"
+    case "$key" in
+      ypconf) file=/etc/yp.conf ;;
+      defaultnis) file=/etc/default/nis ;;
+      nsswitch) file=/etc/nsswitch.conf ;;
+      securenets) file=/var/yp/securenets ;;
+      *) exit 1 ;;
+    esac
+    [ -f "$file" ] || exit 1
+    cat -- "$file"
+    ;;
+  write-securenets)
+    [ -d /var/yp ] || exit 1
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    while IFS= read -r line; do
+      [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+      [[ "$line" =~ ^[[:space:]]*# ]] && continue
+      [[ "$line" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}([[:space:]]+[0-9]{1,3}(\.[0-9]{1,3}){3})?$ ]] || exit 1
+    done < "$tmp"
+    cat "$tmp" > /var/yp/securenets
+    ;;
+  table-list)
+    [ -d /var/yp/src ] || exit 1
+    find /var/yp/src -mindepth 1 -maxdepth 1 -type f -printf '%f\t%s\t%T@\n' | sort
+    ;;
+  table-read)
+    map="${1:-}"; valid_map "$map" || exit 1
+    file="/var/yp/src/$map"
+    [ -f "$file" ] || exit 1
+    cat -- "$file"
+    ;;
+  table-write)
+    map="${1:-}"; valid_map "$map" || exit 1
+    file="/var/yp/src/$map"
+    [ -f "$file" ] || exit 1
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" || exit 1
+    cp -a -- "$file" "$file.bak.panel-$(date +%s)" || exit 1
+    cat "$tmp" > "$file"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

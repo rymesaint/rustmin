@@ -1,0 +1,92 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_name() {
+  [[ "${1:-}" =~ ^[a-z_][a-z0-9_-]*$ ]] && [ "${#1}" -le 32 ]
+}
+
+sync_webmin_hash() {
+  local user="$1" newpass="$2"
+  local users_file=/etc/webmin/miniserv.users
+  [ -f "$users_file" ] || return 0
+  local cur
+  cur=$(awk -F: -v u="$user" '$1==u{print $2}' "$users_file" | head -n 1)
+  if [ -n "$cur" ] && [ "$cur" != "x" ] && [ "$cur" != "*" ]; then
+    printf '%s' "$newpass" | python3 -c '
+import sys, crypt
+user = sys.argv[1]
+newpass = sys.stdin.read()
+path = "/etc/webmin/miniserv.users"
+lines = open(path).read().splitlines()
+out = []
+for line in lines:
+    parts = line.split(":")
+    if parts and parts[0] == user and len(parts) > 1:
+        parts[1] = crypt.crypt(newpass, crypt.mksalt(crypt.METHOD_SHA512))
+        line = ":".join(parts)
+    out.append(line)
+open(path, "w").write("\n".join(out) + "\n")
+' "$user"
+  fi
+}
+
+case "$cmd" in
+  change-password)
+    user="${1:-}"
+    valid_name "$user" || exit 1
+    getent passwd "$user" >/dev/null || exit 1
+    IFS= read -r line || exit 1
+    [[ "$line" == "$user:"* ]] || exit 1
+    newpass="${line#"$user:"}"
+    [ -n "$newpass" ] || exit 1
+    printf '%s:%s\n' "$user" "$newpass" | chpasswd
+    sync_webmin_hash "$user" "$newpass"
+    ;;
+  create-user)
+    user="${1:-}"; gecos="${2:-}"; shell="${3:-}"; homeflag="${4:-0}"
+    valid_name "$user" || exit 1
+    gecos="${gecos//:/ }"
+    if ! grep -qx "$shell" /etc/shells && [ "$shell" != "/usr/sbin/nologin" ]; then
+      exit 1
+    fi
+    opts=(-c "$gecos" -s "$shell")
+    if [ "$homeflag" = "1" ]; then
+      opts+=(-m)
+    fi
+    useradd "${opts[@]}" "$user"
+    if IFS= read -r line; then
+      if [[ "$line" == "$user:"* ]]; then
+        printf '%s\n' "$line" | chpasswd
+        sync_webmin_hash "$user" "${line#"$user:"}"
+      fi
+    fi
+    ;;
+  delete-user)
+    user="${1:-}"; homeflag="${2:-0}"
+    valid_name "$user" || exit 1
+    getent passwd "$user" >/dev/null || exit 1
+    if [ "$homeflag" = "1" ]; then
+      userdel -r "$user"
+    else
+      userdel "$user"
+    fi
+    ;;
+  create-group)
+    group="${1:-}"
+    valid_name "$group" || exit 1
+    groupadd "$group"
+    ;;
+  delete-group)
+    group="${1:-}"
+    valid_name "$group" || exit 1
+    getent group "$group" >/dev/null || exit 1
+    groupdel "$group"
+    ;;
+  *)
+    echo "perintah tidak dikenal: $cmd" >&2
+    exit 1
+    ;;
+esac

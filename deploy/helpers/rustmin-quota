@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  report)
+    repquota -a 2>/dev/null || true
+    ;;
+  set)
+    user="${1:-}"; soft="${2:-}"; hard="${3:-}"
+    [[ "$user" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
+    getent passwd "$user" >/dev/null || exit 1
+    [[ "$soft" =~ ^[0-9]+$ ]] || exit 1
+    [[ "$hard" =~ ^[0-9]+$ ]] || exit 1
+    fs=$(df --output=source / | tail -n 1)
+    setquota -u "$user" "$soft" "$hard" 0 0 0 0 "$fs"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+value="${1:-}"
+[[ "$value" =~ ^[0-9]+[kmg]$ ]] || exit 1
+
+env_file=/etc/rustmin/rustmin.env
+host=$(grep '^APP_URL=' "$env_file" | cut -d= -f2- | sed -E 's|^https?://||; s|/.*$||; s|:[0-9]+$||')
+vhost="/etc/nginx/sites-available/${host}.conf"
+backup_dir=/opt/rustmin/backups
+mkdir -p "$backup_dir"
+ts=$(date +%s)
+cp "$vhost" "$backup_dir/vhost-backup-$ts.conf"
+
+if grep -q 'client_max_body_size' "$vhost"; then
+  sed -i "s|client_max_body_size [^;]*;|client_max_body_size ${value};|" "$vhost"
+else
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  awk -v v="$value" '{print} /listen .*443 ssl/ && !done {print "\tclient_max_body_size " v ";"; done=1}' "$vhost" > "$tmp"
+  install -m 0644 "$tmp" "$vhost"
+fi
+
+if ! nginx -t 2>/dev/null; then
+  cp "$backup_dir/vhost-backup-$ts.conf" "$vhost"
+  exit 1
+fi
+
+systemctl reload nginx

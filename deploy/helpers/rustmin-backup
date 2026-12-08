@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  create)
+    src="${1:-}"; base="${2:-}"
+    [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.tar\.gz$ ]] || exit 1
+    [[ "$src" == /* ]] || exit 1
+    case "$src" in
+      /|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/run|/run/*) exit 1 ;;
+      /etc/shadow|/etc/gshadow) exit 1 ;;
+    esac
+    [ -e "$src" ] || exit 1
+    destdir=/opt/rustmin/backups
+    mkdir -p "$destdir"
+    tar -czvf "$destdir/$base" -C / "${src#/}" 2>/dev/null || tar -czvf "$destdir/$base" "$src"
+    ;;
+  list)
+    src="${1:-}"
+    [[ "$src" == /* ]] || exit 1
+    case "$src" in
+      /proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/run|/run/*) exit 1 ;;
+    esac
+    [ -d "$src" ] || exit 1
+    find "$src" -mindepth 1 -maxdepth 1 -printf '%y\t%f\n' | sort
+    ;;
+  *)
+    exit 1
+    ;;
+esac

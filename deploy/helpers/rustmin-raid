@@ -1,0 +1,70 @@
+#!/bin/bash
+set -uo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_device() {
+  [[ "${1:-}" =~ ^/dev/[A-Za-z0-9_.-]+$ ]] && [ -b "$1" ]
+}
+
+valid_array() {
+  [[ "${1:-}" =~ ^/dev/md[A-Za-z0-9_-]+$ ]]
+}
+
+in_use() {
+  grep -qw "${1#/dev/}" /proc/mdstat 2>/dev/null
+}
+
+case "$cmd" in
+  scan)
+    mdadm --detail --scan 2>/dev/null
+    ;;
+  detail)
+    arr="${1:-}"; valid_array "$arr" || exit 1
+    [ -b "$arr" ] || exit 1
+    mdadm --detail "$arr" 2>/dev/null
+    ;;
+  create)
+    name="${1:-}"; level="${2:-}"; count="${3:-}"
+    shift 3 || true
+    [[ "$name" =~ ^md[A-Za-z0-9_-]+$ ]] || exit 1
+    case "$level" in raid0|raid1|raid4|raid5|raid6|raid10|linear) ;; *) exit 1 ;; esac
+    [[ "$count" =~ ^[0-9]+$ ]] || exit 1
+    [ "$#" -ge 2 ] || exit 1
+    arr="/dev/$name"
+    [ -e "$arr" ] && exit 1
+    members=(); spares=(); seen_spare=0
+    for dev in "$@"; do
+      if [[ "$dev" == SPARE ]]; then
+        seen_spare=1
+        continue
+      fi
+      valid_device "$dev" || exit 1
+      in_use "$dev" && exit 1
+      if [[ "$seen_spare" == 1 ]]; then spares+=("$dev"); else members+=("$dev"); fi
+    done
+    [ "${#members[@]}" -ge 1 ] || exit 1
+    if [ "${#spares[@]}" -gt 0 ]; then
+      mdadm --create "$arr" --level="$level" --raid-devices="$count" "${members[@]}" --spare "${spares[@]}" 2>/dev/null
+    else
+      mdadm --create "$arr" --level="$level" --raid-devices="$count" "${members[@]}" 2>/dev/null
+    fi
+    ;;
+  stop)
+    arr="${1:-}"; valid_array "$arr" || exit 1
+    [ -b "$arr" ] || exit 1
+    mdadm --stop "$arr" 2>/dev/null
+    ;;
+  assemble)
+    mdadm --assemble --scan 2>/dev/null
+    ;;
+  save-config)
+    mkdir -p /etc/mdadm
+    mdadm --detail --scan > /etc/mdadm/mdadm.conf 2>/dev/null
+    [ -s /etc/mdadm/mdadm.conf ]
+    ;;
+  *)
+    exit 1
+    ;;
+esac

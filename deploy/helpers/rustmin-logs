@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-}"
+shift || true
+
+valid_priority() {
+  case "${1:-}" in
+    emerg|alert|crit|err|warning|notice|info|debug) ;;
+    *) return 1 ;;
+  esac
+}
+
+journal_args() {
+  unit="${1:--}"
+  priority="${2:--}"
+  if [ "$unit" != "-" ]; then
+    [[ "$unit" =~ ^[A-Za-z0-9_.@-]+$ ]] || exit 1
+    echo "-u $unit"
+  fi
+  if [ "$priority" != "-" ]; then
+    valid_priority "$priority" || exit 1
+    echo "-p $priority"
+  fi
+}
+
+case "$cmd" in
+  journal)
+    lines="${3:-200}"
+    [[ "$lines" =~ ^[0-9]+$ ]] || exit 1
+    [ "$lines" -ge 1 ] && [ "$lines" -le 1000 ] || exit 1
+    # Word splitting is intended here: unit/priority are already validated.
+    journalctl --no-pager -n "$lines" $(journal_args "${1:--}" "${2:--}") 2>/dev/null || true
+    ;;
+  follow)
+    exec journalctl --no-pager -f -n 50 $(journal_args "${1:--}" "${2:--}") 2>/dev/null
+    ;;
+  file)
+    key="${1:-}"
+    case "$key" in
+      syslog) path=/var/log/syslog ;;
+      auth) path=/var/log/auth.log ;;
+      mail) path=/var/log/mail.log ;;
+      kern) path=/var/log/kern.log ;;
+      dpkg) path=/var/log/dpkg.log ;;
+      fail2ban) path=/var/log/fail2ban.log ;;
+      nginx-access) path=/var/log/nginx/access.log ;;
+      nginx-error) path=/var/log/nginx/error.log ;;
+      *) exit 1 ;;
+    esac
+    [ -f "$path" ] || exit 1
+    tail -n 300 "$path" || true
+    ;;
+  follow-file)
+    key="${1:-}"
+    case "$key" in
+      syslog) path=/var/log/syslog ;;
+      auth) path=/var/log/auth.log ;;
+      mail) path=/var/log/mail.log ;;
+      kern) path=/var/log/kern.log ;;
+      dpkg) path=/var/log/dpkg.log ;;
+      fail2ban) path=/var/log/fail2ban.log ;;
+      nginx-access) path=/var/log/nginx/access.log ;;
+      nginx-error) path=/var/log/nginx/error.log ;;
+      *) exit 1 ;;
+    esac
+    exec tail -n 50 -F "$path"
+    ;;
+  *)
+    exit 1
+    ;;
+esac

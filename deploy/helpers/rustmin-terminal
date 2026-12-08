@@ -1,0 +1,20 @@
+#!/bin/bash
+set -uo pipefail
+
+cwd="${1:-}"
+[[ "$cwd" == /* ]] || exit 1
+cwd=$(realpath -m -- "$cwd" 2>/dev/null) || exit 1
+case "$cwd" in
+  /proc|/proc/*|/sys|/sys/*|/dev|/dev/*) exit 1 ;;
+esac
+[ -d "$cwd" ] || exit 1
+
+command_text=$(cat)
+[ "${#command_text}" -le 8192 ] || exit 1
+[[ "$command_text" =~ [^[:space:]] ]] || exit 1
+
+cd -- "$cwd" || exit 1
+timeout -k 2 25 bash -c "$command_text"
+code=$?
+printf '\n__PANEL_EXIT__:%s\n' "$code"
+exit 0
