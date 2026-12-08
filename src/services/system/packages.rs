@@ -475,8 +475,19 @@ pub fn invalidate_packages() {
 
 /// Starts the upgrade in the background: apt can take minutes, far longer
 /// than an HTTP request (and the nginx proxy timeout) allows.
+pub fn upgrade_running() -> bool {
+    let Ok(pid) = std::fs::read_to_string("/opt/rustmin/apt/upgrade.pid") else {
+        return false;
+    };
+    let Ok(pid) = pid.trim().parse::<u32>() else {
+        return false;
+    };
+
+    pid > 0 && Path::new(&format!("/proc/{pid}")).exists()
+}
+
 pub async fn upgrade_packages(names: &[String]) -> bool {
-    if names.is_empty() {
+    if names.is_empty() || upgrade_running() {
         return false;
     }
 

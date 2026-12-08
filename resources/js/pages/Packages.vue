@@ -50,6 +50,8 @@ const visibleCount = ref(25);
 
 const selected = ref<string[]>([]);
 const showUpdateModal = ref(false);
+const submittingUpdate = ref(false);
+const updateRunning = ref(false);
 
 const status = computed(() => page.props.status as string | undefined);
 
@@ -141,6 +143,7 @@ function connectUpgradeLog() {
         const data = (event as MessageEvent).data as string;
 
         if (data === '</stream>') {
+            updateRunning.value = false;
             closeUpgradeSource();
             setTimeout(() => router.reload(), 800);
             return;
@@ -172,7 +175,17 @@ function closeUpgradeLog() {
 
 onUnmounted(closeUpgradeSource);
 
+function closeUpdateModal() {
+    if (!submittingUpdate.value) {
+        showUpdateModal.value = false;
+    }
+}
+
 function submitUpdate() {
+    if (submittingUpdate.value || updateRunning.value) {
+        return;
+    }
+    submittingUpdate.value = true;
     router.post(
         '/packages/update',
         { packages: [...selected.value] },
@@ -181,8 +194,12 @@ function submitUpdate() {
             onSuccess: () => {
                 showUpdateModal.value = false;
                 clearSelection();
+                updateRunning.value = true;
                 showUpgradeLog.value = true;
                 connectUpgradeLog();
+            },
+            onFinish: () => {
+                submittingUpdate.value = false;
             },
         },
     );
@@ -284,18 +301,29 @@ function capitalize(value: string): string {
                 <div class="ml-auto flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                        :disabled="submittingUpdate || updateRunning"
                         @click="toggleSelectAllFiltered"
                     >
                         {{ allFilteredSelected ? 'Batalkan semua' : 'Pilih semua hasil filter' }}
                     </button>
                     <button
                         type="button"
-                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                        :disabled="selected.length === 0"
+                        class="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                        :disabled="selected.length === 0 || submittingUpdate || updateRunning"
                         @click="showUpdateModal = true"
                     >
-                        Update {{ selected.length }} paket
+                        <span
+                            v-if="submittingUpdate || updateRunning"
+                            class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                        ></span>
+                        {{
+                            updateRunning
+                                ? 'Update berjalan…'
+                                : submittingUpdate
+                                  ? 'Memulai…'
+                                  : `Update ${selected.length} paket`
+                        }}
                     </button>
                     <button
                         v-if="upgradeLogExists"
@@ -316,6 +344,7 @@ function capitalize(value: string): string {
                                 <input
                                     type="checkbox"
                                     class="h-4 w-4 glass-check"
+                                    :disabled="submittingUpdate || updateRunning"
                                     :checked="allFilteredSelected"
                                     :title="
                                         allFilteredSelected
@@ -338,6 +367,7 @@ function capitalize(value: string): string {
                                 <input
                                     type="checkbox"
                                     class="h-4 w-4 glass-check"
+                                    :disabled="submittingUpdate || updateRunning"
                                     :checked="selected.includes(pkg.name)"
                                     @change="togglePackage(pkg.name, ($event.target as HTMLInputElement).checked)"
                                 />
@@ -515,7 +545,7 @@ function capitalize(value: string): string {
         <div
             v-if="showUpdateModal"
             class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
-            @click.self="showUpdateModal = false"
+            @click.self="closeUpdateModal"
         >
             <section class="glass-card w-full max-w-lg p-6">
                 <h2 class="text-lg font-semibold">Update {{ selected.length }} paket?</h2>
@@ -540,17 +570,23 @@ function capitalize(value: string): string {
                 <div class="mt-5 flex flex-wrap justify-end gap-2">
                     <button
                         type="button"
-                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                        :disabled="submittingUpdate"
                         @click="showUpdateModal = false"
                     >
                         Batal
                     </button>
                     <button
                         type="button"
-                        class="rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        class="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                        :disabled="submittingUpdate || updateRunning"
                         @click="submitUpdate"
                     >
-                        Mulai update
+                        <span
+                            v-if="submittingUpdate"
+                            class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                        ></span>
+                        {{ submittingUpdate ? 'Memulai…' : updateRunning ? 'Update berjalan…' : 'Mulai update' }}
                     </button>
                 </div>
             </section>

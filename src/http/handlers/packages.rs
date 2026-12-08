@@ -83,7 +83,14 @@ pub async fn update_packages(session: Session, Valid(form): Valid<UpdatePackages
                 ),
             ))
         }
-        false => Ok(Redirect::back().with("status", "Pembaruan tidak dapat dimulai.")),
+        false => Ok(Redirect::back().with(
+            "status",
+            if system::upgrade_running() {
+                "Pembaruan lain sedang berjalan. Tunggu sampai selesai atau lihat progresnya."
+            } else {
+                "Pembaruan tidak dapat dimulai."
+            },
+        )),
     }
 }
 
