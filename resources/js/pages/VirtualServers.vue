@@ -123,14 +123,16 @@ const props = defineProps<Props>();
 const page = usePage();
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 
-type VsTab = 'create' | 'manage' | 'apps' | 'dns' | 'web' | 'logs';
+type VsTab = 'create' | 'manage' | 'apps' | 'dns' | 'web' | 'ssl' | 'delete' | 'logs';
 
 const TABS: { id: VsTab; label: string }[] = [
     { id: 'create', label: 'Buat Baru' },
-    { id: 'manage', label: 'Kelola & SSL' },
+    { id: 'manage', label: 'Kelola' },
     { id: 'apps', label: 'Web Apps' },
     { id: 'dns', label: 'DNS Settings' },
     { id: 'web', label: 'Web Configuration' },
+    { id: 'ssl', label: 'SSL' },
+    { id: 'delete', label: 'Hapus VS' },
     { id: 'logs', label: 'Logs & Reports' },
 ];
 
@@ -1521,318 +1523,328 @@ const LOG_KINDS = [
                             Clone sekarang…
                         </button>
                     </GlassCard>
-
-                    <GlassCard title="Setup SSL Certificate">
-                        <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
-                            Sertifikat Saat Ini
-                        </h3>
-                        <dl v-if="sslInfo" class="space-y-2 text-xs">
-                            <div class="flex justify-between gap-4">
-                                <dt class="text-white/45">Common name</dt>
-                                <dd class="font-mono text-white/85">{{ sslInfo.cn || '—' }}</dd>
-                            </div>
-                            <div class="flex justify-between gap-4">
-                                <dt class="text-white/45">Issuer</dt>
-                                <dd class="text-right text-white/70">
-                                    {{ sslInfo.issuer_cn
-                                    }}<span v-if="sslInfo.issuer_o"> ({{ sslInfo.issuer_o }})</span>
-                                </dd>
-                            </div>
-                            <div class="flex justify-between gap-4">
-                                <dt class="text-white/45">Kedaluarsa</dt>
-                                <dd class="text-white/70">{{ sslInfo.not_after || '—' }}</dd>
-                            </div>
-                            <div class="flex justify-between gap-4">
-                                <dt class="text-white/45">Tipe</dt>
-                                <dd class="text-white/70">
-                                    {{ [sslInfo.cert_type, sslInfo.key_type].filter(Boolean).join(' · ') || '—' }}
-                                </dd>
-                            </div>
-                            <div v-if="sslInfo.alt_names.length" class="flex flex-wrap gap-1.5 pt-1">
-                                <span
-                                    v-for="name in sslInfo.alt_names"
-                                    :key="name"
-                                    class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-white/60"
-                                    >{{ name }}</span
-                                >
-                            </div>
-                            <p class="break-all pt-1 font-mono text-[10px] text-white/30">
-                                cert: {{ sslInfo.cert_file }}<br />key: {{ sslInfo.key_file }}
-                            </p>
-                        </dl>
-                        <div v-else class="space-y-2 text-xs">
-                            <div class="flex justify-between gap-4">
-                                <dt class="text-white/45">Kedaluarsa sertifikat</dt>
-                                <dd class="text-white/70">{{ info.ssl_expiry || '—' }}</dd>
-                            </div>
-                            <div class="flex justify-between gap-4">
-                                <dt class="text-white/45">Hostname kandidat SSL</dt>
-                                <dd class="max-w-md text-right font-mono text-white/70">
-                                    {{ info.ssl_candidates || '—' }}
-                                </dd>
-                            </div>
-                        </div>
-
-                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
-                            Install Certificate
-                        </h3>
-                        <div class="space-y-3">
-                            <div>
-                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Sumber sertifikat</label
-                                >
-                                <select v-model="certSource" class="glass-input w-56 text-xs">
-                                    <option value="paste">Paste teks sertifikat</option>
-                                    <option value="upload">File unggahan</option>
-                                    <option value="path">File di server</option>
-                                </select>
-                                <textarea
-                                    v-if="certSource === 'paste'"
-                                    v-model="certText"
-                                    rows="4"
-                                    spellcheck="false"
-                                    placeholder="-----BEGIN CERTIFICATE-----"
-                                    class="glass-editor mt-2 resize-y font-mono text-[11px]"
-                                />
-                                <input
-                                    v-else-if="certSource === 'upload'"
-                                    type="file"
-                                    class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
-                                    @change="onCertFileChange"
-                                />
-                                <input
-                                    v-else
-                                    v-model="certPath"
-                                    type="text"
-                                    spellcheck="false"
-                                    placeholder="/home/user/ssl/cert.pem"
-                                    class="glass-input mt-2 font-mono text-xs"
-                                />
-                            </div>
-                            <div>
-                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Sumber kunci privat</label
-                                >
-                                <select v-model="keySource" class="glass-input w-56 text-xs">
-                                    <option value="paste">Paste teks kunci</option>
-                                    <option value="upload">File unggahan</option>
-                                    <option value="path">File di server</option>
-                                    <option value="existing">Gunakan kunci cocok CSR (existing key)</option>
-                                </select>
-                                <p v-if="keySource === 'existing'" class="mt-2 text-xs leading-relaxed text-white/40">
-                                    Kunci privat yang digenerate bersama CSR virtual server ini dipakai lagi
-                                    (install-cert --use-newkey). Pilih sumber sertifikat signed-nya di atas.
-                                </p>
-                                <textarea
-                                    v-if="keySource === 'paste'"
-                                    v-model="keyText"
-                                    rows="4"
-                                    spellcheck="false"
-                                    placeholder="-----BEGIN PRIVATE KEY-----"
-                                    class="glass-editor mt-2 resize-y font-mono text-[11px]"
-                                />
-                                <input
-                                    v-else-if="keySource === 'upload'"
-                                    type="file"
-                                    class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
-                                    @change="onKeyFileChange"
-                                />
-                                <input
-                                    v-else-if="keySource === 'path'"
-                                    v-model="keyPath"
-                                    type="text"
-                                    spellcheck="false"
-                                    placeholder="/home/user/ssl/key.pem"
-                                    class="glass-input mt-2 font-mono text-xs"
-                                />
-                            </div>
-                            <div>
-                                <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Rantai CA (opsional)</label
-                                >
-                                <select v-model="chainSource" class="glass-input w-56 text-xs">
-                                    <option value="paste">Paste teks rantai</option>
-                                    <option value="upload">File unggahan</option>
-                                    <option value="path">File di server</option>
-                                </select>
-                                <textarea
-                                    v-if="chainSource === 'paste'"
-                                    v-model="chainText"
-                                    rows="3"
-                                    spellcheck="false"
-                                    class="glass-editor mt-2 resize-y font-mono text-[11px]"
-                                />
-                                <input
-                                    v-else-if="chainSource === 'upload'"
-                                    type="file"
-                                    class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
-                                    @change="onChainFileChange"
-                                />
-                                <input
-                                    v-else
-                                    v-model="chainPath"
-                                    type="text"
-                                    spellcheck="false"
-                                    class="glass-input mt-2 font-mono text-xs"
-                                />
-                            </div>
-                            <button
-                                type="button"
-                                class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
-                                @click="
-                                    askConfirm(
-                                        'Pasang sertifikat SSL?',
-                                        `Sertifikat+kunci ini menggantikan sertifikat ${selected} dan memuat ulang web server.`,
-                                        submitCertSmart,
-                                    )
-                                "
-                            >
-                                Install Certificate…
-                            </button>
-                        </div>
-
-                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
-                            Generate Sertifikat / CSR
-                        </h3>
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Jenis</span>
-                                <select v-model="genMode" class="glass-input text-xs">
-                                    <option value="self">Self-signed certificate</option>
-                                    <option value="csr">Certificate Signing Request (CSR)</option>
-                                </select>
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Common Name (CN)</span
-                                >
-                                <input
-                                    v-model="genCn"
-                                    type="text"
-                                    :placeholder="selected"
-                                    spellcheck="false"
-                                    class="glass-input font-mono text-xs"
-                                />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Organization (O)</span
-                                >
-                                <input v-model="genOrg" type="text" spellcheck="false" class="glass-input text-xs" />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Unit (OU)</span
-                                >
-                                <input v-model="genUnit" type="text" spellcheck="false" class="glass-input text-xs" />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Country (C, 2 huruf)</span
-                                >
-                                <input
-                                    v-model="genCountry"
-                                    type="text"
-                                    maxlength="2"
-                                    placeholder="ID"
-                                    spellcheck="false"
-                                    class="glass-input font-mono text-xs"
-                                />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >State (ST)</span
-                                >
-                                <input v-model="genState" type="text" spellcheck="false" class="glass-input text-xs" />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
-                                    >Locality (L)</span
-                                >
-                                <input
-                                    v-model="genLocality"
-                                    type="text"
-                                    spellcheck="false"
-                                    class="glass-input text-xs"
-                                />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Email</span>
-                                <input
-                                    v-model="genEmail"
-                                    type="email"
-                                    spellcheck="false"
-                                    class="glass-input font-mono text-xs"
-                                />
-                            </label>
-                        </div>
-                        <div class="mt-3 flex flex-wrap items-center gap-4">
-                            <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
-                                <input v-model="genSha2" type="checkbox" class="glass-check" /> SHA2
-                            </label>
-                            <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
-                                <input v-model="genEc" type="checkbox" class="glass-check" /> Sertifikat EC
-                            </label>
-                            <button
-                                type="button"
-                                class="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20"
-                                @click="
-                                    askConfirm(
-                                        genMode === 'csr' ? 'Generate CSR?' : 'Generate sertifikat self-signed?',
-                                        genMode === 'csr'
-                                            ? `CSR dan kunci baru dibuat untuk ${selected}; file CSR ada di direktori home domain untuk dikirim ke CA.`
-                                            : 'Sertifikat self-signed baru menggantikan yang lama. Browser akan menampilkan peringatan.',
-                                        submitGenerateCert,
-                                    )
-                                "
-                            >
-                                Generate…
-                            </button>
-                        </div>
-
-                        <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
-                            Lets Encrypt
-                        </h3>
-                        <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
-                            <input v-model="leCheckFirst" type="checkbox" class="glass-check" />
-                            Periksa konektivitas &amp; DNS dulu sebelum meminta (check-first)
-                        </label>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
-                                @click="
-                                    askConfirm(
-                                        'Minta sertifikat Lets Encrypt?',
-                                        `Sertifikat Lets Encrypt untuk ${selected} diminta dan dipasang di background. Domain harus sudah mengarah ke server ini.`,
-                                        submitLetsEncrypt,
-                                    )
-                                "
-                            >
-                                Request Lets Encrypt…
-                            </button>
-                            <button
-                                type="button"
-                                class="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20"
-                                @click="
-                                    askConfirm(
-                                        'Hapus sertifikat SSL?',
-                                        `Sertifikat dan kunci ${selected} dihapus permanen. Website SSL tidak akan tersedia sampai sertifikat baru dipasang.`,
-                                        () =>
-                                            router.post(
-                                                '/virtualservers/remove-cert',
-                                                { domain: selected },
-                                                { preserveScroll: true },
-                                            ),
-                                    )
-                                "
-                            >
-                                Hapus sertifikat…
-                            </button>
-                        </div>
-                    </GlassCard>
                 </div>
+            </template>
+        </template>
 
+        <template v-if="activeTab === 'ssl'">
+            <GlassCard v-if="!info" title="SSL Virtual Server">
+                <p class="py-3 text-center text-xs text-white/35">
+                    Pilih virtual server di atas untuk mengelola sertifikat SSL-nya, atau buat baru di tab Buat Baru.
+                </p>
+            </GlassCard>
+            <template v-else>
+                <GlassCard title="Setup SSL Certificate">
+                    <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                        Sertifikat Saat Ini
+                    </h3>
+                    <dl v-if="sslInfo" class="space-y-2 text-xs">
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Common name</dt>
+                            <dd class="font-mono text-white/85">{{ sslInfo.cn || '—' }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Issuer</dt>
+                            <dd class="text-right text-white/70">
+                                {{ sslInfo.issuer_cn }}<span v-if="sslInfo.issuer_o"> ({{ sslInfo.issuer_o }})</span>
+                            </dd>
+                        </div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Kedaluarsa</dt>
+                            <dd class="text-white/70">{{ sslInfo.not_after || '—' }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Tipe</dt>
+                            <dd class="text-white/70">
+                                {{ [sslInfo.cert_type, sslInfo.key_type].filter(Boolean).join(' · ') || '—' }}
+                            </dd>
+                        </div>
+                        <div v-if="sslInfo.alt_names.length" class="flex flex-wrap gap-1.5 pt-1">
+                            <span
+                                v-for="name in sslInfo.alt_names"
+                                :key="name"
+                                class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-white/60"
+                                >{{ name }}</span
+                            >
+                        </div>
+                        <p class="break-all pt-1 font-mono text-[10px] text-white/30">
+                            cert: {{ sslInfo.cert_file }}<br />key: {{ sslInfo.key_file }}
+                        </p>
+                    </dl>
+                    <div v-else class="space-y-2 text-xs">
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Kedaluarsa sertifikat</dt>
+                            <dd class="text-white/70">{{ info.ssl_expiry || '—' }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-white/45">Hostname kandidat SSL</dt>
+                            <dd class="max-w-md text-right font-mono text-white/70">
+                                {{ info.ssl_candidates || '—' }}
+                            </dd>
+                        </div>
+                    </div>
+
+                    <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                        Install Certificate
+                    </h3>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Sumber sertifikat</label
+                            >
+                            <select v-model="certSource" class="glass-input w-56 text-xs">
+                                <option value="paste">Paste teks sertifikat</option>
+                                <option value="upload">File unggahan</option>
+                                <option value="path">File di server</option>
+                            </select>
+                            <textarea
+                                v-if="certSource === 'paste'"
+                                v-model="certText"
+                                rows="4"
+                                spellcheck="false"
+                                placeholder="-----BEGIN CERTIFICATE-----"
+                                class="glass-editor mt-2 resize-y font-mono text-[11px]"
+                            />
+                            <input
+                                v-else-if="certSource === 'upload'"
+                                type="file"
+                                class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                                @change="onCertFileChange"
+                            />
+                            <input
+                                v-else
+                                v-model="certPath"
+                                type="text"
+                                spellcheck="false"
+                                placeholder="/home/user/ssl/cert.pem"
+                                class="glass-input mt-2 font-mono text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Sumber kunci privat</label
+                            >
+                            <select v-model="keySource" class="glass-input w-56 text-xs">
+                                <option value="paste">Paste teks kunci</option>
+                                <option value="upload">File unggahan</option>
+                                <option value="path">File di server</option>
+                                <option value="existing">Gunakan kunci cocok CSR (existing key)</option>
+                            </select>
+                            <p v-if="keySource === 'existing'" class="mt-2 text-xs leading-relaxed text-white/40">
+                                Kunci privat yang digenerate bersama CSR virtual server ini dipakai lagi (install-cert
+                                --use-newkey). Pilih sumber sertifikat signed-nya di atas.
+                            </p>
+                            <textarea
+                                v-if="keySource === 'paste'"
+                                v-model="keyText"
+                                rows="4"
+                                spellcheck="false"
+                                placeholder="-----BEGIN PRIVATE KEY-----"
+                                class="glass-editor mt-2 resize-y font-mono text-[11px]"
+                            />
+                            <input
+                                v-else-if="keySource === 'upload'"
+                                type="file"
+                                class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                                @change="onKeyFileChange"
+                            />
+                            <input
+                                v-else-if="keySource === 'path'"
+                                v-model="keyPath"
+                                type="text"
+                                spellcheck="false"
+                                placeholder="/home/user/ssl/key.pem"
+                                class="glass-input mt-2 font-mono text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Rantai CA (opsional)</label
+                            >
+                            <select v-model="chainSource" class="glass-input w-56 text-xs">
+                                <option value="paste">Paste teks rantai</option>
+                                <option value="upload">File unggahan</option>
+                                <option value="path">File di server</option>
+                            </select>
+                            <textarea
+                                v-if="chainSource === 'paste'"
+                                v-model="chainText"
+                                rows="3"
+                                spellcheck="false"
+                                class="glass-editor mt-2 resize-y font-mono text-[11px]"
+                            />
+                            <input
+                                v-else-if="chainSource === 'upload'"
+                                type="file"
+                                class="mt-2 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white/80"
+                                @change="onChainFileChange"
+                            />
+                            <input
+                                v-else
+                                v-model="chainPath"
+                                type="text"
+                                spellcheck="false"
+                                class="glass-input mt-2 font-mono text-xs"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                            @click="
+                                askConfirm(
+                                    'Pasang sertifikat SSL?',
+                                    `Sertifikat+kunci ini menggantikan sertifikat ${selected} dan memuat ulang web server.`,
+                                    submitCertSmart,
+                                )
+                            "
+                        >
+                            Install Certificate…
+                        </button>
+                    </div>
+
+                    <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                        Generate Sertifikat / CSR
+                    </h3>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Jenis</span>
+                            <select v-model="genMode" class="glass-input text-xs">
+                                <option value="self">Self-signed certificate</option>
+                                <option value="csr">Certificate Signing Request (CSR)</option>
+                            </select>
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Common Name (CN)</span
+                            >
+                            <input
+                                v-model="genCn"
+                                type="text"
+                                :placeholder="selected"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Organization (O)</span
+                            >
+                            <input v-model="genOrg" type="text" spellcheck="false" class="glass-input text-xs" />
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Unit (OU)</span>
+                            <input v-model="genUnit" type="text" spellcheck="false" class="glass-input text-xs" />
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Country (C, 2 huruf)</span
+                            >
+                            <input
+                                v-model="genCountry"
+                                type="text"
+                                maxlength="2"
+                                placeholder="ID"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >State (ST)</span
+                            >
+                            <input v-model="genState" type="text" spellcheck="false" class="glass-input text-xs" />
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40"
+                                >Locality (L)</span
+                            >
+                            <input v-model="genLocality" type="text" spellcheck="false" class="glass-input text-xs" />
+                        </label>
+                        <label class="block">
+                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">Email</span>
+                            <input
+                                v-model="genEmail"
+                                type="email"
+                                spellcheck="false"
+                                class="glass-input font-mono text-xs"
+                            />
+                        </label>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center gap-4">
+                        <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
+                            <input v-model="genSha2" type="checkbox" class="glass-check" /> SHA2
+                        </label>
+                        <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
+                            <input v-model="genEc" type="checkbox" class="glass-check" /> Sertifikat EC
+                        </label>
+                        <button
+                            type="button"
+                            class="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20"
+                            @click="
+                                askConfirm(
+                                    genMode === 'csr' ? 'Generate CSR?' : 'Generate sertifikat self-signed?',
+                                    genMode === 'csr'
+                                        ? `CSR dan kunci baru dibuat untuk ${selected}; file CSR ada di direktori home domain untuk dikirim ke CA.`
+                                        : 'Sertifikat self-signed baru menggantikan yang lama. Browser akan menampilkan peringatan.',
+                                    submitGenerateCert,
+                                )
+                            "
+                        >
+                            Generate…
+                        </button>
+                    </div>
+
+                    <h3 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                        Lets Encrypt
+                    </h3>
+                    <label class="flex cursor-pointer items-center gap-2 text-xs text-white/65">
+                        <input v-model="leCheckFirst" type="checkbox" class="glass-check" />
+                        Periksa konektivitas &amp; DNS dulu sebelum meminta (check-first)
+                    </label>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                            @click="
+                                askConfirm(
+                                    'Minta sertifikat Lets Encrypt?',
+                                    `Sertifikat Lets Encrypt untuk ${selected} diminta dan dipasang di background. Domain harus sudah mengarah ke server ini.`,
+                                    submitLetsEncrypt,
+                                )
+                            "
+                        >
+                            Request Lets Encrypt…
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5 text-xs font-medium text-rose-300 transition hover:bg-rose-400/20"
+                            @click="
+                                askConfirm(
+                                    'Hapus sertifikat SSL?',
+                                    `Sertifikat dan kunci ${selected} dihapus permanen. Website SSL tidak akan tersedia sampai sertifikat baru dipasang.`,
+                                    () =>
+                                        router.post(
+                                            '/virtualservers/remove-cert',
+                                            { domain: selected },
+                                            { preserveScroll: true },
+                                        ),
+                                )
+                            "
+                        >
+                            Hapus sertifikat…
+                        </button>
+                    </div>
+                </GlassCard>
+            </template>
+        </template>
+
+        <template v-if="activeTab === 'delete'">
+            <GlassCard v-if="!info" title="Hapus Virtual Server">
+                <p class="py-3 text-center text-xs text-white/35">
+                    Pilih virtual server di atas untuk menghapusnya, atau buat baru di tab Buat Baru.
+                </p>
+            </GlassCard>
+            <template v-else>
                 <GlassCard title="Delete Virtual Server">
                     <p class="text-xs leading-relaxed text-amber-200/80">
                         Menghapus virtual server beserta sub-server dan alias di bawahnya, termasuk home directory,
