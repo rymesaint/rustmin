@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::services::{service_control, system, virtualmin};
 
 pub async fn show(session: Session) -> Page {
-    let (service_list, domains, metrics, processes, network, disks, logins, versions, updates, packages) = tokio::join!(
+    let (service_list, domains, metrics, processes, network, disks, logins, versions, packages) = tokio::join!(
         service_control::statuses(),
         virtualmin::domains(),
         system::metrics(),
@@ -13,9 +13,13 @@ pub async fn show(session: Session) -> Page {
         system::disks(),
         system::recent_logins(),
         system::software_versions(),
-        system::package_updates(),
         system::upgradable_packages(),
     );
+
+    let updates = system::UpdateSummary {
+        total: packages.len(),
+        security: packages.iter().filter(|package| package.security).count(),
+    };
 
     let ip_address = network
         .iter()

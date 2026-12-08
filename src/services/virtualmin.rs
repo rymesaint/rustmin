@@ -8,7 +8,7 @@ pub struct Domains {
 }
 
 static CACHE: Mutex<Option<(Instant, Domains)>> = Mutex::new(None);
-const CACHE_TTL: Duration = Duration::from_secs(120);
+const CACHE_TTL: Duration = Duration::from_secs(300);
 
 pub fn invalidate_cache() {
     if let Ok(mut cache) = CACHE.lock() {
@@ -16,7 +16,7 @@ pub fn invalidate_cache() {
     }
 }
 
-/// Reads the domain list from the Virtualmin CLI (cached for two minutes).
+/// Reads the domain list from the Virtualmin CLI (cached for five minutes).
 ///
 /// The panel is a reader by default: Webmin/Virtualmin stays the source of
 /// truth. Write actions also go through Virtualmin (see virtual_servers).

@@ -143,44 +143,54 @@ pub async fn software_versions() -> Vec<Version> {
     versions
 }
 
+async fn version_check(command: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(command).args(args).output().await.ok()?;
+    let text = format!(
+        "{} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let first = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+
+    Some(first.chars().take(120).collect())
+}
+
 async fn fetch_versions() -> Vec<Version> {
-    let checks: [(&str, &str, &[&str]); 10] = [
-        ("Nginx", "nginx", &["-v"]),
-        ("Apache", "apache2", &["-v"]),
-        ("MariaDB", "mariadb", &["--version"]),
-        ("PostgreSQL", "psql", &["--version"]),
-        ("PHP", "php", &["-v"]),
-        ("Node.js", "node", &["-v"]),
-        ("Rust", "rustc", &["--version"]),
-        ("OpenSSL", "openssl", &["version"]),
-        ("Postfix", "postconf", &["-d", "mail_version"]),
-        ("Perl", "perl", &["-v"]),
-    ];
+    // Semua pemeriksaan berjalan paralel; hasil dirakit kembali sesuai
+    // urutan label semula.
+    let (nginx, apache, mariadb, postgres, php, node, rust, openssl, postfix, perl) = tokio::join!(
+        version_check("nginx", &["-v"]),
+        version_check("apache2", &["-v"]),
+        version_check("mariadb", &["--version"]),
+        version_check("psql", &["--version"]),
+        version_check("php", &["-v"]),
+        version_check("node", &["-v"]),
+        version_check("rustc", &["--version"]),
+        version_check("openssl", &["version"]),
+        version_check("postconf", &["-d", "mail_version"]),
+        version_check("perl", &["-v"]),
+    );
 
-    let mut versions = Vec::new();
-
-    for (label, command, args) in checks {
-        let Ok(output) = Command::new(command).args(args).output().await else {
-            continue;
-        };
-
-        let text = format!(
-            "{} {}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-
-        let Some(first) = text.lines().map(str::trim).find(|line| !line.is_empty()) else {
-            continue;
-        };
-
-        versions.push(Version {
+    [
+        ("Nginx", nginx),
+        ("Apache", apache),
+        ("MariaDB", mariadb),
+        ("PostgreSQL", postgres),
+        ("PHP", php),
+        ("Node.js", node),
+        ("Rust", rust),
+        ("OpenSSL", openssl),
+        ("Postfix", postfix),
+        ("Perl", perl),
+    ]
+    .into_iter()
+    .filter_map(|(label, version)| {
+        version.map(|version| Version {
             label: label.to_string(),
-            version: first.chars().take(120).collect(),
-        });
-    }
-
-    versions
+            version,
+        })
+    })
+    .collect()
 }
 
 pub async fn repositories() -> Vec<Repository> {

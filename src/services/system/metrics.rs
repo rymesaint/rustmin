@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::sync::Mutex;
 
 use serde::Serialize;
 
@@ -28,25 +28,34 @@ pub async fn metrics() -> Metrics {
     }
 }
 
-pub async fn cpu_usage() -> f64 {
-    let Some(first) = cpu_times() else {
-        return 0.0;
-    };
+static LAST_CPU: Mutex<Option<(u64, u64)>> = Mutex::new(None);
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
-
-    let Some(second) = cpu_times() else {
-        return 0.0;
-    };
-
-    let total = second.1.saturating_sub(first.1);
-    let idle = second.0.saturating_sub(first.0);
+fn cpu_percent(previous: (u64, u64), current: (u64, u64)) -> f64 {
+    let total = current.1.saturating_sub(previous.1);
+    let idle = current.0.saturating_sub(previous.0);
 
     if total == 0 {
         return 0.0;
     }
 
     round_one_decimal(100.0 * (total - idle) as f64 / total as f64)
+}
+
+/// Persentase CPU dari delta jiffies sejak panggilan sebelumnya, tanpa
+/// sleep sampling. Panggilan pertama setelah proses start mengembalikan
+/// 0.0 dan hanya menanamkan titik awal pengukuran.
+pub async fn cpu_usage() -> f64 {
+    let Some(current) = cpu_times() else {
+        return 0.0;
+    };
+
+    let mut last = LAST_CPU.lock().unwrap_or_else(|err| err.into_inner());
+    let previous = last.replace(current);
+
+    match previous {
+        Some(previous) => cpu_percent(previous, current),
+        None => 0.0,
+    }
 }
 
 /// Total and idle jiffies from the aggregate `cpu` line of `/proc/stat`.
@@ -141,4 +150,18 @@ fn empty_usage() -> Usage {
 
 fn round_one_decimal(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cpu_percent;
+
+    #[test]
+    fn cpu_percent_uses_delta_between_samples() {
+        // total +1000 jiffies, idle +750 -> 25% busy
+        assert_eq!(cpu_percent((750, 1000), (1500, 2000)), 25.0);
+        assert_eq!(cpu_percent((1000, 1000), (2000, 2000)), 0.0);
+        assert_eq!(cpu_percent((0, 1000), (0, 2000)), 100.0);
+        assert_eq!(cpu_percent((500, 1000), (500, 1000)), 0.0);
+    }
 }
