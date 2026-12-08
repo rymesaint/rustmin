@@ -436,6 +436,7 @@ pub fn awstats_domains() -> Vec<String> {
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
             let domain = name.strip_prefix("awstats.")?.strip_suffix(".conf")?;
+            let domain = domain.strip_prefix("www.").unwrap_or(domain);
 
             (!domain.is_empty() && domain != "conf").then(|| domain.to_string())
         })

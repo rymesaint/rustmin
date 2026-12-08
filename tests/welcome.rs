@@ -152,6 +152,20 @@ async fn the_server_module_pages_render_for_a_signed_in_user(app: Application) {
 }
 
 #[laravel::test]
+async fn an_awstats_report_file_can_be_served(app: Application) {
+    let path = "/opt/rustmin/awstats/awstats.adm.rumahmode.co.id.html";
+    if !std::path::Path::new(path).exists() {
+        return;
+    }
+
+    app.get("/awstats/report/adm.rumahmode.co.id")
+        .with_session(json!({ "panel_username": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("Statistics for adm.rumahmode.co.id");
+}
+
+#[laravel::test]
 async fn guests_are_redirected_from_setup_and_test_endpoints(app: Application) {
     app.post("/servers/caddy/setup").await.assert_redirect_to("/login");
     app.get("/servers/caddy/setup-log").await.assert_redirect_to("/login");

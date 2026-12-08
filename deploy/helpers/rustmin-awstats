@@ -1,0 +1,56 @@
+#!/bin/bash
+set -uo pipefail
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  report)
+    domain="${1:-}"
+    [[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]] || exit 1
+    conf="/etc/awstats/awstats.$domain.conf"
+    [ -f "$conf" ] || exit 1
+
+    script=""
+    for cand in /usr/lib/cgi-bin/awstats.pl /usr/share/awstats/awstats.pl; do
+      if [ -x "$cand" ]; then script="$cand"; break; fi
+    done
+    [ -n "$script" ] || { echo "awstats.pl tidak ditemukan di sistem" >&2; exit 1; }
+
+    outdir=/opt/rustmin/awstats
+    mkdir -p "$outdir" || exit 1
+
+    # Config sementara: Virtualmin mengosongkan SiteDomain dan mengandalkan
+    # modulnya sendiri untuk mengisinya; AWStats menolak SiteDomain kosong.
+    tmpconf=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmpconf"' EXIT
+    sed -e "s|^SiteDomain=.*|SiteDomain=\"$domain\"|" \
+        -e "s|^HostAliases=.*|HostAliases=\"$domain www.$domain localhost 127.0.0.1\"|" \
+        "$conf" > "$tmpconf/awstats.$domain.conf" || exit 1
+
+    # Perbarui data dari file log per-domain (termasuk rotasi terkompresi),
+    # urut waktu ubah tertua dulu seperti modul Virtualmin.
+    shopt -s nullglob
+    logfiles=(/var/log/virtualmin/${domain}_access_log*)
+    if [ ${#logfiles[@]} -gt 0 ]; then
+      mapfile -t logfiles < <(printf '%s\n' "${logfiles[@]}" | xargs -r stat -c '%Y %n' | sort -n | cut -d' ' -f2-)
+    fi
+    for logfile in "${logfiles[@]}"; do
+      [ -f "$logfile" ] || continue
+      case "$logfile" in
+        *.gz) logarg="gunzip -c $(printf '%q' "$logfile") |" ;;
+        *.bz2) logarg="bunzip -c $(printf '%q' "$logfile") |" ;;
+        *.Z) logarg="uncompress -c $(printf '%q' "$logfile") |" ;;
+        *) logarg="$logfile" ;;
+      esac
+      if ! "$script" -config="$domain" -configdir="$tmpconf" -update -logfile="$logarg"; then
+        echo "Peringatan: pembaruan AWStats dari $logfile gagal" >&2
+      fi
+    done
+
+    "$script" -config="$domain" -configdir="$tmpconf" -output -staticlinks > "$outdir/awstats.$domain.html" || exit 1
+    echo "$outdir/awstats.$domain.html"
+    ;;
+  *)
+    exit 1
+    ;;
+esac
