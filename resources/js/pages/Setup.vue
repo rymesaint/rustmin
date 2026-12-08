@@ -126,7 +126,7 @@ async function submitHardening() {
         const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
         const body = new URLSearchParams();
         for (const item of selectedItems.value) {
-            body.append('items', item);
+            body.append('items[]', item);
         }
         const response = await fetch('/setup/hardening', {
             method: 'POST',

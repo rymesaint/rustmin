@@ -158,7 +158,7 @@ pub struct CreateLiveForm {
     pub desc: Option<String>,
     pub ip: Option<String>,
     pub webserver: Option<String>,
-    pub features: Vec<String>,
+    pub features: Option<Vec<String>>,
 }
 
 pub async fn create_live(session: Session, Valid(form): Valid<CreateLiveForm>) -> laravel::Result<Json<LiveResponse>> {
@@ -174,6 +174,7 @@ pub async fn create_live(session: Session, Valid(form): Valid<CreateLiveForm>) -
     let webserver = form.webserver.unwrap_or_default().trim().to_lowercase();
     let features: Vec<String> = form
         .features
+        .unwrap_or_default()
         .iter()
         .map(|f| f.trim().to_lowercase())
         .filter(|f| vs::valid_feature(f))

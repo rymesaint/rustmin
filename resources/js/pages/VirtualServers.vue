@@ -349,7 +349,7 @@ async function submitCreate() {
         body.append('webserver', createWebserver.value);
     }
     for (const feature of createFeatures.value) {
-        body.append('features', feature);
+        body.append('features[]', feature);
     }
     await liveSubmit('/virtualservers/create-live', body, 'create', `Pembuatan ${createDomain.value.trim()}`);
     createStep.value = 1;

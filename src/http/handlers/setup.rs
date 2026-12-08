@@ -94,7 +94,7 @@ pub async fn create_admin(session: Session, Valid(form): Valid<CreateAdmin>) -> 
 #[laravel::input]
 #[validate(anyone)]
 pub struct HardeningForm {
-    pub items: Vec<String>,
+    pub items: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -117,6 +117,7 @@ pub async fn hardening_start(
 
     let items: Vec<String> = form
         .items
+        .unwrap_or_default()
         .iter()
         .map(|item| item.trim().to_string())
         .filter(|item| setup::HARDENING_ITEMS.contains(&item.as_str()))

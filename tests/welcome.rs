@@ -262,6 +262,38 @@ async fn the_virtualserver_page_shows_detected_webservers(app: Application) {
 }
 
 #[laravel::test]
+async fn creating_a_virtualserver_accepts_bracket_feature_arrays(app: Application) {
+    let response = app
+        .post("/virtualservers/create-live")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("kind", "top"),
+            ("domain", "tidak valid!"),
+            ("user", "contohtest"),
+            ("password", "password-uji-123"),
+            ("webserver", "nginx"),
+            ("features[]", "web"),
+            ("features[]", "dns"),
+        ])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("Nama domain tidak valid");
+}
+
+#[laravel::test]
+async fn hardening_accepts_bracket_item_arrays(app: Application) {
+    let response = app
+        .post("/setup/hardening")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([("items[]", "item-uji-bogus")])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("Pilih minimal satu item");
+}
+
+#[laravel::test]
 async fn creating_a_virtualserver_without_any_webserver_fails(app: Application) {
     let any_installed = ["/usr/sbin/nginx", "/usr/bin/caddy", "/usr/sbin/apache2"]
         .iter()
@@ -279,7 +311,8 @@ async fn creating_a_virtualserver_without_any_webserver_fails(app: Application) 
             ("user", "contohtest"),
             ("password", "password-uji-123"),
             ("webserver", "caddy"),
-            ("features", "web"),
+            ("features[]", "web"),
+            ("features[]", "dns"),
         ])
         .await;
     let response = response.assert_ok();
