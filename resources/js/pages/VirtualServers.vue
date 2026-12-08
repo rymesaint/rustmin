@@ -114,11 +114,12 @@ const props = defineProps<Props>();
 const page = usePage();
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 
-type VsTab = 'create' | 'manage' | 'apps' | 'dns' | 'web' | 'ssl' | 'delete' | 'logs';
+type VsTab = 'create' | 'manage' | 'migrate' | 'apps' | 'dns' | 'web' | 'ssl' | 'delete' | 'logs';
 
 const TABS: { id: VsTab; label: string }[] = [
     { id: 'create', label: 'Buat Baru' },
     { id: 'manage', label: 'Kelola' },
+    { id: 'migrate', label: 'Migrasi' },
     { id: 'apps', label: 'Web Apps' },
     { id: 'dns', label: 'DNS Settings' },
     { id: 'web', label: 'Web Configuration' },
@@ -1549,65 +1550,6 @@ const LOG_KINDS = [
                     </div>
                 </GlassCard>
 
-                <GlassCard v-if="!info.native" title="Migrasi ke RustMin">
-                    <p class="text-xs leading-relaxed text-white/50">
-                        Domain ini masih dikelola Virtualmin (legacy). Migrasi akan mendaftarkannya sebagai virtual
-                        server native RustMin tanpa membuat ulang user, konten, database, mailbox, atau zone DNS yang
-                        sudah ada. Konfigurasi web server ditulis ulang ke web server pilihan (backup konfigurasi lama
-                        disimpan otomatis) dan sertifikat disalin ke
-                        <span class="font-mono text-white/70">/etc/ssl/rustmin/</span>.
-                    </p>
-                    <div class="mt-3 flex flex-wrap items-end gap-2">
-                        <label class="block min-w-52 flex-1">
-                            <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">
-                                Web server tujuan
-                            </span>
-                            <select v-model="migrateWebserver" class="glass-input text-xs">
-                                <option
-                                    v-for="ws in props.webservers ?? []"
-                                    :key="ws.id"
-                                    :value="ws.id"
-                                    :disabled="!ws.installed"
-                                >
-                                    {{ ws.label }} —
-                                    {{
-                                        ws.active
-                                            ? 'aktif'
-                                            : ws.installed
-                                              ? 'terpasang (tidak aktif)'
-                                              : 'belum terpasang'
-                                    }}
-                                </option>
-                            </select>
-                        </label>
-                        <button
-                            type="button"
-                            class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
-                            @click="submitMigrate(true)"
-                        >
-                            Dry-run (pratinjau)
-                        </button>
-                        <button
-                            type="button"
-                            class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
-                            @click="
-                                askConfirm(
-                                    'Migrasi virtual server?',
-                                    `Domain ${selected} akan didaftarkan sebagai virtual server native RustMin dan konfigurasi web servernya ditulis ulang ke ${migrateWebserver} (backup lama disimpan). User, konten, database, mailbox, dan DNS yang ada tidak diubah.`,
-                                    () => submitMigrate(false),
-                                )
-                            "
-                        >
-                            Migrasi sekarang…
-                        </button>
-                    </div>
-                    <p class="mt-2 text-xs text-white/40">
-                        Default = web server aktif terdeteksi<span v-if="props.activeWebserver">
-                            ({{ props.activeWebserver }})</span
-                        >. Dry-run tidak menulis apa pun — hanya menampilkan rencana dan live log-nya.
-                    </p>
-                </GlassCard>
-
                 <div class="grid items-start gap-4 xl:grid-cols-2">
                     <GlassCard title="Change Domain Name">
                         <div class="flex flex-wrap items-end gap-2">
@@ -2110,6 +2052,72 @@ const LOG_KINDS = [
             </template>
         </template>
 
+        <template v-if="activeTab === 'migrate'">
+            <GlassCard v-if="!info" title="Migrasi ke RustMin">
+                <p class="py-3 text-center text-xs text-white/35">
+                    Pilih virtual server legacy di atas untuk melihat rencana migrasinya, atau buat baru di tab Buat
+                    Baru.
+                </p>
+            </GlassCard>
+            <GlassCard v-else-if="info.native" title="Migrasi ke RustMin">
+                <p class="text-xs leading-relaxed text-white/50">
+                    Domain <span class="font-mono text-white/80">{{ selected }}</span> sudah merupakan virtual server
+                    native RustMin — tidak ada yang perlu dimigrasi.
+                </p>
+            </GlassCard>
+            <GlassCard v-else title="Migrasi ke RustMin">
+                <p class="text-xs leading-relaxed text-white/50">
+                    Domain ini masih dikelola Virtualmin (legacy). Migrasi akan mendaftarkannya sebagai virtual server
+                    native RustMin tanpa membuat ulang user, konten, database, mailbox, atau zone DNS yang sudah ada.
+                    Konfigurasi web server ditulis ulang ke web server pilihan (backup konfigurasi lama disimpan
+                    otomatis) dan sertifikat disalin ke
+                    <span class="font-mono text-white/70">/etc/ssl/rustmin/</span>.
+                </p>
+                <div class="mt-3 flex flex-wrap items-end gap-2">
+                    <label class="block min-w-52 flex-1">
+                        <span class="mb-1 block text-[11px] uppercase tracking-wider text-white/40">
+                            Web server tujuan
+                        </span>
+                        <select v-model="migrateWebserver" class="glass-input text-xs">
+                            <option
+                                v-for="ws in props.webservers ?? []"
+                                :key="ws.id"
+                                :value="ws.id"
+                                :disabled="!ws.installed"
+                            >
+                                {{ ws.label }} —
+                                {{ ws.active ? 'aktif' : ws.installed ? 'terpasang (tidak aktif)' : 'belum terpasang' }}
+                            </option>
+                        </select>
+                    </label>
+                    <button
+                        type="button"
+                        class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+                        @click="submitMigrate(true)"
+                    >
+                        Dry-run (pratinjau)
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110"
+                        @click="
+                            askConfirm(
+                                'Migrasi virtual server?',
+                                `Domain ${selected} akan didaftarkan sebagai virtual server native RustMin dan konfigurasi web servernya ditulis ulang ke ${migrateWebserver} (backup lama disimpan). User, konten, database, mailbox, dan DNS yang ada tidak diubah.`,
+                                () => submitMigrate(false),
+                            )
+                        "
+                    >
+                        Migrasi sekarang…
+                    </button>
+                </div>
+                <p class="mt-2 text-xs text-white/40">
+                    Default = web server aktif terdeteksi<span v-if="props.activeWebserver">
+                        ({{ props.activeWebserver }})</span
+                    >. Dry-run tidak menulis apa pun — hanya menampilkan rencana dan live log-nya.
+                </p>
+            </GlassCard>
+        </template>
         <template v-if="activeTab === 'apps'">
             <GlassCard title="Web Apps Terpasang">
                 <div class="overflow-x-auto">
