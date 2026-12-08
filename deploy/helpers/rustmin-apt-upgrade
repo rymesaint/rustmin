@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+if [ "$#" -eq 0 ]; then
+  echo "tidak ada paket dipilih" >&2
+  exit 1
+fi
+
+exec 9>/var/lock/rustmin-apt.lock
+if ! flock -n 9; then
+  echo "pembaruan lain sedang berjalan" >&2
+  exit 1
+fi
+
+declare -A available=()
+while IFS= read -r line; do
+  name="${line%%/*}"
+  [ -n "$name" ] && available["$name"]=1
+done < <(apt -o Acquire::AllowInsecureRepositories=true list --upgradable 2>/dev/null | sed -n 's|/.*||p' | grep -v '^Listing' || true)
+
+valid=()
+for pkg in "$@"; do
+  if ! [[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*$ ]]; then
+    echo "nama paket tidak valid: $pkg" >&2
+    exit 1
+  fi
+  if [ -z "${available[$pkg]:-}" ]; then
+    echo "paket tidak ada dalam daftar upgradable: $pkg" >&2
+    exit 1
+  fi
+  valid+=("$pkg")
+done
+
+exec apt-get -o Acquire::AllowInsecureRepositories=true -o Dpkg::Options::="--force-confold" install -y --only-upgrade "${valid[@]}"
