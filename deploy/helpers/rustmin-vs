@@ -85,7 +85,7 @@ case "$cmd" in
   remove-nginx)
     domain="${1:-}"; valid_domain "$domain" || exit 1
     dest=$(nginx_path "$domain")
-    rm -f -- "$dest" "$dest.disabled"
+    rm -f -- "$dest" "$dest.disabled" "/etc/nginx/sites-enabled/$domain.conf"
     nginx -t >/dev/null 2>&1 || exit 1
     reload_web nginx
     ;;
@@ -96,9 +96,15 @@ case "$cmd" in
     src=$(nginx_path "$src_domain"); dst=$(nginx_path "$dst_domain")
     [ -f "$src" ] || exit 1
     [ -e "$dst" ] && exit 1
+    was_enabled=0
+    [ -L "/etc/nginx/sites-enabled/$src_domain.conf" ] && was_enabled=1
     mv -- "$src" "$dst" || exit 1
+    rm -f -- "/etc/nginx/sites-enabled/$src_domain.conf"
+    if [ "$was_enabled" = 1 ]; then ln -sf "../sites-available/$dst_domain.conf" "/etc/nginx/sites-enabled/$dst_domain.conf"; fi
     if ! nginx -t >/dev/null 2>&1; then
+      rm -f -- "/etc/nginx/sites-enabled/$dst_domain.conf"
       mv -- "$dst" "$src"
+      [ "$was_enabled" = 1 ] && ln -sf "../sites-available/$src_domain.conf" "/etc/nginx/sites-enabled/$src_domain.conf"
       exit 1
     fi
     reload_web nginx
