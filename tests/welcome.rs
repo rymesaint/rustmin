@@ -542,6 +542,10 @@ async fn guests_are_redirected_from_the_file_manager_write_endpoints(app: Applic
         .form([("command", "id"), ("cwd", "/root")])
         .await
         .assert_redirect_to("/login");
+    app.post("/terminal/complete")
+        .form([("cwd", "/root"), ("word", "l")])
+        .await
+        .assert_redirect_to("/login");
     app.post("/perl/install")
         .form([("module", "DBI")])
         .await
@@ -684,6 +688,44 @@ async fn guests_are_redirected_from_the_virtual_servers_page(app: Application) {
         .form([("domain", "contoh.example.com")])
         .await
         .assert_redirect_to("/login");
+    app.post("/virtualservers/terminal/run")
+        .form([("domain", "example.com"), ("command", "id"), ("cwd", "/home/rumod")])
+        .await
+        .assert_redirect_to("/login");
+    app.post("/virtualservers/terminal/complete")
+        .form([("domain", "example.com"), ("cwd", "/home/rumod"), ("word", "l")])
+        .await
+        .assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn terminal_completion_returns_no_candidates_for_unknown_locations(app: Application) {
+    app.post("/terminal/complete")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([("cwd", "/tidak-ada-zzz"), ("word", "zzzqqq"), ("command_position", "0")])
+        .await
+        .assert_ok()
+        .assert_see("\"candidates\":[]");
+    app.post("/virtualservers/terminal/complete")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("domain", "tidak-ada-sekali.example.com"),
+            ("cwd", "/home/ujiuser"),
+            ("word", "zzzqqq"),
+            ("command_position", "0"),
+        ])
+        .await
+        .assert_ok()
+        .assert_see("\"candidates\":[]");
+
+    if helper_exists("terminal") {
+        app.post("/terminal/complete")
+            .with_session(json!({ "panel_username": "root" }))
+            .form([("cwd", "/etc"), ("word", "ho"), ("command_position", "0")])
+            .await
+            .assert_ok()
+            .assert_see("\"hosts\"");
+    }
 }
 
 #[laravel::test]

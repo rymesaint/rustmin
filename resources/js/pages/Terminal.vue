@@ -38,6 +38,7 @@ const introLines = [
                 :hostname="props.hostname"
                 :initial-cwd="props.cwd"
                 endpoint="/terminal/run"
+                complete-endpoint="/terminal/complete"
                 :intro-lines="introLines"
             />
         </GlassCard>

@@ -194,6 +194,9 @@ pub fn routes(route: &mut Router) {
         route
             .post("/terminal/run", terminal::run)
             .middleware(Throttle::per_minute(120).bucket("terminal"));
+        route
+            .post("/terminal/complete", terminal::complete)
+            .middleware(Throttle::per_minute(300).bucket("terminal-complete"));
         route.get("/bandwidth", bandwidth::show);
         route.get("/bandwidth/metrics", bandwidth::metrics_json);
         route.get("/fail2ban", fail2ban::show);
@@ -305,6 +308,9 @@ pub fn routes(route: &mut Router) {
         route
             .post("/virtualservers/terminal/run", virtual_server_terminal::run)
             .middleware(Throttle::per_minute(120).bucket("terminal"));
+        route
+            .post("/virtualservers/terminal/complete", virtual_server_terminal::complete)
+            .middleware(Throttle::per_minute(300).bucket("terminal-complete"));
         route.get("/virtualservers/ssl-data", virtual_servers::ssl_data);
         route.get("/virtualservers/dns-data", virtual_servers::dns_data);
         route.get("/virtualservers/apps-data", virtual_servers::apps_data);

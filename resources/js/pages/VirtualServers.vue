@@ -2065,6 +2065,7 @@ const LOG_KINDS = [
                     :hostname="terminalData.hostname"
                     :initial-cwd="terminalData.home"
                     endpoint="/virtualservers/terminal/run"
+                    complete-endpoint="/virtualservers/terminal/complete"
                     :extra-params="{ domain: selected }"
                     :intro-lines="[
                         `Terminal sebagai ${terminalData.username} di ${terminalData.home} — perintah hanya berjalan di dalam home akun ini.`,

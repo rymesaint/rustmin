@@ -44,6 +44,34 @@ pub struct RunResponse {
     pub message: String,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct CompleteCommand {
+    #[validate(required)]
+    pub cwd: String,
+    pub word: Option<String>,
+    pub command_position: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct CompleteResponse {
+    pub candidates: Vec<String>,
+}
+
+pub async fn complete(Valid(form): Valid<CompleteCommand>) -> laravel::Result<Json<CompleteResponse>> {
+    let cwd = form.cwd.trim().to_string();
+    let word = form.word.unwrap_or_default();
+    let is_command = form.command_position.as_deref() == Some("1");
+
+    let candidates = if terminal::valid_cwd(&cwd) {
+        terminal::complete_root(&cwd, &word, is_command).await
+    } else {
+        Vec::new()
+    };
+
+    Ok(Json(CompleteResponse { candidates }))
+}
+
 pub async fn run(session: Session, Valid(form): Valid<RunCommand>) -> laravel::Result<Json<RunResponse>> {
     let command = form.command.trim().to_string();
     let cwd = form.cwd.trim().to_string();

@@ -6,6 +6,7 @@ interface Props {
     hostname: string;
     initialCwd: string;
     endpoint: string;
+    completeEndpoint?: string;
     extraParams?: Record<string, string>;
     introLines?: string[];
 }
@@ -29,6 +30,103 @@ const scrollArea = ref<HTMLDivElement | null>(null);
 const inputEl = ref<HTMLInputElement | null>(null);
 
 let lineSeq = 0;
+let lastCompletion: { word: string; candidates: string[] } | null = null;
+
+function csrfToken(): string {
+    const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+    return tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
+}
+
+function onInput() {
+    lastCompletion = null;
+}
+
+function commonPrefix(values: string[]): string {
+    let prefix = values[0] ?? '';
+    for (const value of values.slice(1)) {
+        while (prefix && !value.startsWith(prefix)) {
+            prefix = prefix.slice(0, -1);
+        }
+        if (!prefix) break;
+    }
+    return prefix;
+}
+
+async function completeWord() {
+    if (busy.value || !props.completeEndpoint) return;
+    const input = inputEl.value;
+    if (!input) return;
+
+    const valueAtStart = input.value;
+    const cursor = input.selectionStart ?? input.value.length;
+    const before = input.value.slice(0, cursor);
+    const match = /(?:^|\s)(\S*)$/.exec(before);
+    if (!match) return;
+
+    const word = match[1];
+    const wordStart = cursor - word.length;
+    const isCommand = before.slice(0, wordStart).trim() === '';
+    const base = word.slice(word.lastIndexOf('/') + 1);
+
+    let candidates: string[] = [];
+    try {
+        const response = await fetch(props.completeEndpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-XSRF-TOKEN': csrfToken(),
+                Accept: 'application/json',
+            },
+            body: new URLSearchParams({
+                cwd: cwd.value,
+                word,
+                command_position: isCommand ? '1' : '0',
+                ...props.extraParams,
+            }),
+        });
+        const data = (await response.json()) as { candidates?: string[] };
+        candidates = data.candidates ?? [];
+    } catch {
+        return;
+    }
+
+    if (input.value !== valueAtStart || !candidates.length) {
+        lastCompletion = null;
+        return;
+    }
+
+    const replaceFrom = wordStart + (word.length - base.length);
+    const escapeSpaces = (text: string) => text.replace(/ /g, '\\ ');
+    let inserted: string;
+
+    if (candidates.length === 1) {
+        const only = candidates[0];
+        inserted = escapeSpaces(only.slice(base.length)) + (only.endsWith('/') ? '' : ' ');
+    } else {
+        const names = candidates.map((candidate) => (candidate.endsWith('/') ? candidate.slice(0, -1) : candidate));
+        const prefix = commonPrefix(names);
+        if (prefix.length <= base.length) {
+            if (
+                lastCompletion &&
+                lastCompletion.word === word &&
+                lastCompletion.candidates.join('\0') === candidates.join('\0')
+            ) {
+                push('output', candidates.join('  '));
+            }
+            lastCompletion = { word, candidates };
+            return;
+        }
+        inserted = escapeSpaces(prefix.slice(base.length));
+    }
+
+    lastCompletion = null;
+    const newValue = input.value.slice(0, replaceFrom) + inserted + input.value.slice(cursor);
+    input.value = newValue;
+    command.value = newValue;
+    const pos = replaceFrom + inserted.length;
+    input.focus();
+    input.setSelectionRange(pos, pos);
+}
 
 function push(kind: TermLine['kind'], text: string) {
     for (const part of text.split('\n')) {
@@ -94,6 +192,7 @@ async function submit() {
     const raw = command.value;
     if (!raw.trim() || busy.value) return;
 
+    lastCompletion = null;
     push('command', `${prompt()} ${raw}`);
     history.value.unshift(raw);
     historyIndex.value = -1;
@@ -106,14 +205,11 @@ async function submit() {
 
     busy.value = true;
     try {
-        const tokenEntry = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
-        const token = tokenEntry ? decodeURIComponent(tokenEntry.slice('XSRF-TOKEN='.length)) : '';
-
         const response = await fetch(props.endpoint, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
-                'X-XSRF-TOKEN': token,
+                'X-XSRF-TOKEN': csrfToken(),
                 Accept: 'application/json',
             },
             body: new URLSearchParams({ command: raw, cwd: cwd.value, ...props.extraParams }),
@@ -148,7 +244,10 @@ async function submit() {
 }
 
 function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'ArrowUp') {
+    if (event.key === 'Tab') {
+        event.preventDefault();
+        void completeWord();
+    } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         if (historyIndex.value < history.value.length - 1) {
             historyIndex.value += 1;
@@ -203,6 +302,7 @@ onMounted(() => {
             placeholder="Ketik perintah, mis. df -h"
             :disabled="busy"
             class="glass-input font-mono text-xs"
+            @input="onInput"
             @keydown="onKeydown"
         />
         <button
@@ -215,7 +315,8 @@ onMounted(() => {
     </form>
 
     <p class="mt-3 text-xs leading-relaxed text-white/40">
-        Batas waktu 25 detik per perintah dan output maks 100.000 karakter terakhir. Panah atas/bawah untuk riwayat
-        perintah sesi ini. Direktori kerja tersimpan selama halaman terbuka.
+        Batas waktu 25 detik per perintah dan output maks 100.000 karakter terakhir. Tab melengkapi nama perintah, file,
+        dan direktori. Panah atas/bawah untuk riwayat perintah sesi ini. Direktori kerja tersimpan selama halaman
+        terbuka.
     </p>
 </template>

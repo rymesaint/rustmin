@@ -60,6 +60,44 @@ pub async fn data(Query(filters): Query<TerminalFilters>) -> Json<TerminalDataRe
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct CompleteForm {
+    #[validate(required)]
+    pub domain: String,
+    #[validate(required)]
+    pub cwd: String,
+    pub word: Option<String>,
+    pub command_position: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct CompleteResponse {
+    pub candidates: Vec<String>,
+}
+
+pub async fn complete(Valid(form): Valid<CompleteForm>) -> laravel::Result<Json<CompleteResponse>> {
+    let domain = form.domain.trim().to_lowercase();
+    let cwd = form.cwd.trim().to_string();
+    let word = form.word.unwrap_or_default();
+    let is_command = form.command_position.as_deref() == Some("1");
+
+    let empty = Json(CompleteResponse { candidates: Vec::new() });
+    let Some(info) = vs::info(&domain).await else {
+        return Ok(empty);
+    };
+    let Some(account) = accounts::find_user(&info.username) else {
+        return Ok(empty);
+    };
+    if !terminal::valid_vs_cwd(&account.home, &cwd) {
+        return Ok(empty);
+    }
+
+    let candidates = terminal::complete_as_user(&info.username, &account.home, &cwd, &word, is_command).await;
+
+    Ok(Json(CompleteResponse { candidates }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct RunForm {
     #[validate(required)]
     pub domain: String,
