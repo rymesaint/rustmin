@@ -1,0 +1,27 @@
+#!/bin/bash
+set -uo pipefail
+
+user="${1:-}"
+cwd="${2:-}"
+
+[[ "$user" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
+getent passwd "$user" >/dev/null || exit 1
+home=$(getent passwd "$user" | cut -d: -f6)
+[[ "$home" == /home/* ]] || exit 1
+
+cwd=$(realpath -m -- "$cwd" 2>/dev/null) || exit 1
+case "$cwd" in
+  "$home"|"$home"/*) ;;
+  *) exit 1 ;;
+esac
+[ -d "$cwd" ] || exit 1
+
+command_text=$(cat)
+[ "${#command_text}" -le 8192 ] || exit 1
+[[ "$command_text" =~ [^[:space:]] ]] || exit 1
+
+cd -- "$cwd" || exit 1
+timeout -k 2 25 runuser -u "$user" -- env HOME="$home" USER="$user" LOGNAME="$user" /bin/bash -c "$command_text"
+code=$?
+printf '\n__PANEL_EXIT__:%s\n' "$code"
+exit 0

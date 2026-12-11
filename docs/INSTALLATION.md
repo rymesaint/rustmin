@@ -59,6 +59,7 @@ Grant the panel user passwordless execution **per helper** (never `NOPASSWD: ALL
 ```
 rustmin ALL=(root) NOPASSWD: /usr/local/sbin/rustmin-config-read, /usr/local/sbin/rustmin-config-write, \
     /usr/local/sbin/rustmin-accounts, /usr/local/sbin/rustmin-vs, /usr/local/sbin/rustmin-vsfiles, \
+    /usr/local/sbin/rustmin-vs-terminal, \
     /usr/local/sbin/rustmin-vservers, /usr/local/sbin/rustmin-awstats, \
     /usr/local/sbin/rustmin-apt-install, /usr/local/sbin/rustmin-apt-upgrade, …
 rustmin ALL=(root) NOPASSWD: /bin/systemctl start nginx, /bin/systemctl stop nginx, \

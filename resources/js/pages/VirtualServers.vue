@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import AppLayout from '@/components/AppLayout.vue';
 import GlassCard from '@/components/GlassCard.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
+import TerminalConsole from '@/components/TerminalConsole.vue';
 
 interface VsInfo {
     domain: string;
@@ -95,6 +96,14 @@ interface DiskUsage {
     public_html_bytes: number | null;
 }
 
+interface TerminalData {
+    domain: string;
+    username: string;
+    home: string;
+    hostname: string;
+    account_exists: boolean;
+}
+
 interface Props {
     user: string;
     hostname: string;
@@ -114,7 +123,7 @@ const props = defineProps<Props>();
 const page = usePage();
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 
-type VsTab = 'create' | 'manage' | 'migrate' | 'apps' | 'dns' | 'web' | 'ssl' | 'delete' | 'logs';
+type VsTab = 'create' | 'manage' | 'migrate' | 'apps' | 'dns' | 'web' | 'ssl' | 'terminal' | 'delete' | 'logs';
 
 const TABS: { id: VsTab; label: string }[] = [
     { id: 'create', label: 'Buat Baru' },
@@ -124,6 +133,7 @@ const TABS: { id: VsTab; label: string }[] = [
     { id: 'dns', label: 'DNS Settings' },
     { id: 'web', label: 'Web Configuration' },
     { id: 'ssl', label: 'SSL' },
+    { id: 'terminal', label: 'Terminal' },
     { id: 'delete', label: 'Hapus VS' },
     { id: 'logs', label: 'Logs & Reports' },
 ];
@@ -156,6 +166,7 @@ const availableScripts = ref<AvailableScript[]>([]);
 const phpVersions = ref<string[]>([]);
 const phpIni = ref<[string, string][]>([]);
 const nginxContent = ref('');
+const terminalData = ref<TerminalData | null>(null);
 
 const tabDataLoaded = ref<Record<string, string>>({});
 
@@ -166,7 +177,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 async function loadTabData(tab: VsTab) {
     const domain = props.selected;
-    if (!domain || (tab !== 'ssl' && tab !== 'dns' && tab !== 'apps' && tab !== 'web')) {
+    if (!domain || (tab !== 'ssl' && tab !== 'dns' && tab !== 'apps' && tab !== 'web' && tab !== 'terminal')) {
         return;
     }
     if (tabDataLoaded.value[tab] === domain) {
@@ -195,6 +206,13 @@ async function loadTabData(tab: VsTab) {
             if (props.selected === domain) {
                 scripts.value = data.scripts ?? [];
                 availableScripts.value = data.available_scripts ?? [];
+            }
+        } else if (tab === 'terminal') {
+            const data = await fetchJson<TerminalData>(
+                `/virtualservers/terminal-data?domain=${encodeURIComponent(domain)}`,
+            );
+            if (props.selected === domain) {
+                terminalData.value = data;
             }
         } else {
             const data = await fetchJson<{
@@ -2018,6 +2036,43 @@ const LOG_KINDS = [
                     </div>
                 </GlassCard>
             </template>
+        </template>
+
+        <template v-if="activeTab === 'terminal'">
+            <GlassCard v-if="!info" title="Terminal Virtual Server">
+                <p class="py-3 text-center text-xs text-white/35">
+                    Pilih virtual server di atas untuk membuka terminalnya, atau buat baru di tab Buat Baru.
+                </p>
+            </GlassCard>
+            <GlassCard v-else title="Terminal Virtual Server">
+                <p v-if="!terminalData" class="py-3 text-center text-xs text-white/35">
+                    Memuat info akun terminal {{ info.username }}…
+                </p>
+                <div v-else-if="!terminalData.account_exists" class="py-3 text-center text-xs leading-relaxed">
+                    <p class="text-amber-200/90">
+                        Akun terminal untuk virtual server ini belum dibuat (user sistem
+                        <span class="font-mono">{{ terminalData.username || info.username }}</span> tidak ditemukan).
+                    </p>
+                    <p class="mt-1 text-white/45">
+                        Akun terminal adalah user sistem milik virtual server ini, yang dibuat bersamaan saat virtual
+                        server dibuat.
+                    </p>
+                </div>
+                <TerminalConsole
+                    v-else
+                    :key="selected"
+                    :username="terminalData.username"
+                    :hostname="terminalData.hostname"
+                    :initial-cwd="terminalData.home"
+                    endpoint="/virtualservers/terminal/run"
+                    :extra-params="{ domain: selected }"
+                    :intro-lines="[
+                        `Terminal sebagai ${terminalData.username} di ${terminalData.home} — perintah hanya berjalan di dalam home akun ini.`,
+                        'Semua perintah tercatat di audit log. Program interaktif (vim, top, htop) tidak didukung;',
+                        'gunakan perintah sekali-jalan. Ketik clear untuk membersihkan layar, cd untuk pindah direktori.',
+                    ]"
+                />
+            </GlassCard>
         </template>
 
         <template v-if="activeTab === 'delete'">

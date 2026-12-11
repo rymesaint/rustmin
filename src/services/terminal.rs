@@ -3,6 +3,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 const HELPER: &str = "/usr/local/sbin/rustmin-terminal";
+const VS_HELPER: &str = "/usr/local/sbin/rustmin-vs-terminal";
 const MAX_OUTPUT_CHARS: usize = 100_000;
 
 #[derive(Serialize)]
@@ -27,13 +28,35 @@ pub fn valid_cwd(cwd: &str) -> bool {
         && !cwd.starts_with("/dev/")
 }
 
+pub fn valid_vs_cwd(home: &str, cwd: &str) -> bool {
+    let home = home.trim_end_matches('/');
+    home.len() > 6
+        && home.starts_with("/home/")
+        && !home.split('/').any(|part| part == "..")
+        && !cwd.contains('\0')
+        && !cwd.split('/').any(|part| part == "..")
+        && (cwd == home || cwd.starts_with(&format!("{home}/")))
+}
+
 pub async fn run(cwd: &str, command: &str) -> Option<RunResult> {
     if !valid_cwd(cwd) || !valid_command(command) {
         return None;
     }
 
+    run_helper(HELPER, &[cwd], command).await
+}
+
+pub async fn run_as_user(user: &str, home: &str, cwd: &str, command: &str) -> Option<RunResult> {
+    if !crate::services::accounts::valid_name(user) || !valid_vs_cwd(home, cwd) || !valid_command(command) {
+        return None;
+    }
+
+    run_helper(VS_HELPER, &[user, cwd], command).await
+}
+
+async fn run_helper(helper: &str, args: &[&str], command: &str) -> Option<RunResult> {
     let mut cmd = Command::new("sudo");
-    cmd.arg("-n").arg(HELPER).arg(cwd);
+    cmd.arg("-n").arg(helper).args(args.iter().copied());
     cmd.stdin(std::process::Stdio::piped());
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::piped());
@@ -76,7 +99,7 @@ pub async fn run(cwd: &str, command: &str) -> Option<RunResult> {
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_command, valid_cwd};
+    use super::{valid_command, valid_cwd, valid_vs_cwd};
 
     #[test]
     fn validates_terminal_inputs() {
@@ -87,5 +110,18 @@ mod tests {
         assert!(!valid_cwd("relative"));
         assert!(!valid_cwd("/proc/1"));
         assert!(!valid_cwd("/root/../etc"));
+    }
+
+    #[test]
+    fn validates_vs_cwd_is_confined_to_the_account_home() {
+        assert!(valid_vs_cwd("/home/shop", "/home/shop"));
+        assert!(valid_vs_cwd("/home/shop", "/home/shop/public_html"));
+        assert!(valid_vs_cwd("/home/shop/", "/home/shop/logs"));
+        assert!(!valid_vs_cwd("/home/shop", "/home/shop2"));
+        assert!(!valid_vs_cwd("/home/shop", "/home/shop/../etc"));
+        assert!(!valid_vs_cwd("/home/shop", "/etc"));
+        assert!(!valid_vs_cwd("/root", "/root"));
+        assert!(!valid_vs_cwd("/home", "/home"));
+        assert!(!valid_vs_cwd("relative", "relative"));
     }
 }

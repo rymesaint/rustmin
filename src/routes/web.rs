@@ -5,7 +5,7 @@ use crate::http::handlers::{
     accounts, auth, backups, bandwidth, cron, cups, dashboard, domains, fail2ban, files, filesystems, firewall,
     firewalld, grub, hardware, logrotate, logs, lvm, mysql, network, nis, packages, partition, perl, php_config,
     postgres, processes, quotas, raid, ruby, server_status, servers, services as service_handlers, settings, setup,
-    ssh, system_time, tcp_wrappers, terminal, virtual_servers,
+    ssh, system_time, tcp_wrappers, terminal, virtual_server_terminal, virtual_servers,
 };
 use crate::http::middleware::require_panel_session;
 
@@ -301,6 +301,10 @@ pub fn routes(route: &mut Router) {
         route.post("/virtualservers/script-live", virtual_servers::script_live);
         route.post("/virtualservers/disk-calc", virtual_servers::disk_calc);
         route.get("/virtualservers/disk-usage", virtual_servers::disk_usage_json);
+        route.get("/virtualservers/terminal-data", virtual_server_terminal::data);
+        route
+            .post("/virtualservers/terminal/run", virtual_server_terminal::run)
+            .middleware(Throttle::per_minute(120).bucket("terminal"));
         route.get("/virtualservers/ssl-data", virtual_servers::ssl_data);
         route.get("/virtualservers/dns-data", virtual_servers::dns_data);
         route.get("/virtualservers/apps-data", virtual_servers::apps_data);

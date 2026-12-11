@@ -699,6 +699,73 @@ async fn migrating_a_nonexistent_virtualserver_does_not_start(app: Application) 
 }
 
 #[laravel::test]
+async fn the_virtual_server_terminal_run_rejects_an_unknown_domain(app: Application) {
+    let response = app
+        .post("/virtualservers/terminal/run")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("domain", "tidak-ada-sekali.example.com"),
+            ("command", "whoami"),
+            ("cwd", "/home/ujiuser"),
+        ])
+        .await;
+    let response = response.assert_ok();
+
+    // Ditolak tanpa menjalankan perintah; pesan spesifiknya bergantung pada
+    // apakah info domain ditemukan lewat cache/legacy di host ini.
+    response.assert_see("\"ok\":false");
+}
+
+#[laravel::test]
+async fn the_virtual_server_terminal_reports_a_missing_system_account(app: Application) {
+    laravel::model::create!(app::models::VirtualServer {
+        domain: "terminal-uji.example.com",
+        username: "ujiuserterm",
+        server_type: "top",
+        parent_domain: None::<String>,
+        target_domain: None::<String>,
+        pool_id: "ujiuserterm",
+        home: "/home/ujiuserterm",
+        html_dir: "/home/ujiuserterm/public_html",
+        ip_address: "",
+        features: "web",
+        webserver: "nginx",
+        description: "",
+        php_version: "8.4",
+        php_mode: "fpm",
+        fpm_mode: "dynamic",
+        php_ini: "",
+        php_log_enabled: false,
+        ssl_enabled: false,
+        ssl_expiry: None::<String>,
+        disabled: false,
+    })
+    .await
+    .expect("native virtual server created");
+
+    app.get("/virtualservers/terminal-data?domain=terminal-uji.example.com")
+        .with_session(json!({ "panel_username": "root" }))
+        .await
+        .assert_ok()
+        .assert_see("\"account_exists\":false")
+        .assert_see("\"username\":\"ujiuserterm\"");
+
+    let response = app
+        .post("/virtualservers/terminal/run")
+        .with_session(json!({ "panel_username": "root" }))
+        .form([
+            ("domain", "terminal-uji.example.com"),
+            ("command", "whoami"),
+            ("cwd", "/home/ujiuserterm"),
+        ])
+        .await;
+    let response = response.assert_ok();
+
+    response.assert_see("\"ok\":false");
+    response.assert_see("belum dibuat");
+}
+
+#[laravel::test]
 async fn the_virtual_servers_page_renders_for_a_signed_in_user(app: Application) {
     let vs_response = app
         .get("/virtualservers")
@@ -754,6 +821,7 @@ async fn lazy_virtualserver_data_endpoints_respond(app: Application) {
         "/virtualservers/dns-data?domain=contoh.example.com",
         "/virtualservers/apps-data?domain=contoh.example.com",
         "/virtualservers/web-data?domain=contoh.example.com",
+        "/virtualservers/terminal-data?domain=contoh.example.com",
     ] {
         app.get(path).await.assert_redirect_to("/login");
     }
@@ -775,10 +843,15 @@ async fn lazy_virtualserver_data_endpoints_respond(app: Application) {
         .assert_ok()
         .assert_see("scripts");
     app.get("/virtualservers/web-data?domain=contoh.example.com")
-        .with_session(session)
+        .with_session(session.clone())
         .await
         .assert_ok()
         .assert_see("redirects");
+    app.get("/virtualservers/terminal-data?domain=contoh.example.com")
+        .with_session(session)
+        .await
+        .assert_ok()
+        .assert_see("account_exists");
 }
 
 #[laravel::test]

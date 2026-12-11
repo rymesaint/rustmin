@@ -37,4 +37,5 @@ pub mod ssh;
 pub mod system_time;
 pub mod tcp_wrappers;
 pub mod terminal;
+pub mod virtual_server_terminal;
 pub mod virtual_servers;
