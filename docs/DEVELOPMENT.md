@@ -21,7 +21,7 @@ npm run build:ssr      # optional: also build the SSR bundle
 cargo fmt
 cargo clippy --all-targets -- -D warnings
 cargo test             # unit + HTTP feature tests (needs a test database, see below)
-cargo build --release
+./deploy/build-release.sh   # production release: incremental cleanup + CARGO_INCREMENTAL=0 + --locked
 ```
 
 CI (`.github/workflows/ci.yml`) runs exactly: `cargo fmt --check`,
@@ -101,17 +101,36 @@ du -sh ~/.cargo/build ~/.cargo/registry
 df -h /
 ```
 
+Incremental compilation is disabled repo-wide (`[profile.dev] incremental = false` in `Cargo.toml`;
+release builds already default to off, and CI also sets `CARGO_INCREMENTAL=0`). Cargo may still create
+an empty skeleton `incremental` directory — that is harmless, and production builds delete it.
+
+Production builds go through `deploy/build-release.sh`: it deletes the incremental dirs before and
+after every build (also on failure), exports `CARGO_INCREMENTAL=0`, builds with `--locked`, uses `mold`
+for linking when installed, and prints the elapsed time, binary size, and SHA-256. Dependency artifacts
+in the shared build dir are kept, so rebuilds only recompile local crates. Measured on the production
+server (6 cores): local-crate rebuild 2m31s with mold vs 3m26s with GNU ld, and the mold-linked binary
+is 49 MB vs 72 MB because mold emits no `.symtab` (stripped; panic backtraces lose function names — set
+`RUSTFLAGS="-C link-arg=-fuse-ld=bfd"` for the script to keep GNU ld symbols instead).
+
 Safe periodic cleanup — incremental data only (rebuilds local crates without incremental history; dependencies
 are unaffected):
 
 ```sh
 rm -rf ~/.cargo/build/laravel-rust/debug/incremental \
-       ~/.cargo/build/laravel-rust/release/incremental
+       ~/.cargo/build/laravel-rust/release/incremental \
+       target/debug/incremental target/release/incremental
 ```
 
+Stale fingerprint units accumulate the same way in the new build-dir layout
+(`{build-dir}/<profile>/build/<crate>/<hash>/out`, one tree per past build configuration). If the shared
+dir grows again, prune the local crate's stale units — keep the newest unit per artifact group — and
+delete whole trees left by package names that are no longer in `Cargo.toml` (e.g. the old `server-panel`
+name). On 2026-12-11 this reclaimed 2.3 GB on the production server (9.0 GB → 6.8 GB) with the newest
+unit of every group kept, so the next build of the current configuration stays cached.
+
 `cargo clean` in a checkout reclaims everything for that build directory but forces a full dependency rebuild
-(minutes) the next time — reserve it for when space is actually tight. CI already sets
-`CARGO_INCREMENTAL=0`.
+(minutes) the next time — reserve it for when space is actually tight.
 
 ## Project layout
 

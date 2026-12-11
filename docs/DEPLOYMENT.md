@@ -99,7 +99,7 @@ Both units (`deploy/systemd/rustmin.service`, `rustmin-queue.service`) run harde
 cd /path/to/checkout
 git pull
 npm ci && npm run build
-cargo build --release
+./deploy/build-release.sh   # release build: deletes incremental dirs before/after, CARGO_INCREMENTAL=0, --locked, mold if installed; deps stay cached (do not cargo clean)
 
 ts=$(date +%Y%m%d%H%M%S)
 cp /opt/rustmin/rustmin /opt/rustmin/rustmin.bak.$ts     # keep a rollback binary

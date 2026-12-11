@@ -22,8 +22,11 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "process"] }
 tracing = "0.1"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+# Incremental is off repo-wide: with the shared build dir (see .cargo/config.toml) its session
+# directories accumulate without bound. deploy/build-release.sh also deletes leftovers per build.
 [profile.dev]
 debug = "line-tables-only"
+incremental = false
 
 [profile.dev.package."*"]
 debug = false
