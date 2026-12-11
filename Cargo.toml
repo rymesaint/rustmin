@@ -11,7 +11,7 @@ name = "app"
 
 [dependencies]
 hmac = "0.13.0"
-laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
+laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
 qrcode = "0.15.0"
 serde = { version = "1", features = ["derive"] }
