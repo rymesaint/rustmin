@@ -22,6 +22,7 @@ interface TermLine {
 const lines = ref<TermLine[]>([]);
 const command = ref('');
 const cwd = ref(props.cwd);
+const previousCwd = ref('');
 const busy = ref(false);
 const history = ref<string[]>([]);
 const historyIndex = ref(-1);
@@ -48,12 +49,26 @@ function prompt(): string {
     return `${props.user || 'root'}@${props.hostname}:${cwd.value}#`;
 }
 
+function normalizePath(path: string): string {
+    const parts: string[] = [];
+    for (const part of path.split('/')) {
+        if (!part || part === '.') continue;
+        if (part === '..') {
+            parts.pop();
+        } else {
+            parts.push(part);
+        }
+    }
+    return `/${parts.join('/')}`;
+}
+
 function resolveCd(arg: string): string {
     const target = arg.trim();
-    if (!target || target === '~') return props.cwd;
-    if (target.startsWith('/')) return target.replace(/\/+$/, '') || '/';
-    const base = cwd.value === '/' ? '' : cwd.value;
-    return `${base}/${target}`.replace(/\/+/g, '/');
+    if (!target || target === '~') return normalizePath(props.cwd);
+    if (target === '-') return previousCwd.value || cwd.value;
+    if (target.startsWith('~/')) return normalizePath(`${props.cwd}/${target.slice(2)}`);
+    if (target.startsWith('/')) return normalizePath(target);
+    return normalizePath(`${cwd.value}/${target}`);
 }
 
 function handleClientCommand(raw: string): boolean {
@@ -64,7 +79,11 @@ function handleClientCommand(raw: string): boolean {
     }
     const cdMatch = /^cd(?:\s+(.+))?$/.exec(trimmed);
     if (cdMatch) {
-        cwd.value = resolveCd(cdMatch[1] ?? '');
+        const next = resolveCd(cdMatch[1] ?? '');
+        if (next !== cwd.value) {
+            previousCwd.value = cwd.value;
+            cwd.value = next;
+        }
         return true;
     }
     return false;
